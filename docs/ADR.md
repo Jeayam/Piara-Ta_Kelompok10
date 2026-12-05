@@ -40,22 +40,105 @@ Mengambil harga dasar item langsung dari `ShopService.fetchCatalog()` atau memua
 
 ---
 
-## ADR-3: Model Pet Immutable dengan Derived Getters dan Auto-Clamping
-Author: Jonathan Adriel Livanno
+## ADR-3: Pola Rich Domain Model pada Layer Domain
+Author: Mario Ekadharma P. Ladjo
 
-**Context:**
-Merancang entitas `Pet` (`lib/domain/models/pet.dart`) agar stat selalu terkunci di `0–100` (`Section 3.3`), `status` dan `stage` tidak disimpan sebagai field (`NFR-ARS-08`), model bersifat *immutable* (`NFR-ARS-11`), serta `sickHours` (`FR-PET-09`) dan `lastVitaminDay` (`FR-PET-05`) ikut tersimpan saat aplikasi ditutup (`NFR-DAT-01`).
+**Context:** Menentukan penempatan logika bisnis murni entitas (`Pet.status`, `Pet.stage`, `InventoryItem.sellPrice`, `ShopItem.effectivePrice`, `RunningExpedition.remainingHours`) dalam arsitektur MVVM satu arah (`NFR-ARS-01`, `NFR-ARS-02`) yang dikerjakan 3 anggota lintas modul.
 
 **Decision:**
-Membuat kelas `Pet` beserta enum `PetStage` dan `PetStatus` dengan seluruh field `final`, metode `copyWith()` yang menerapkan `.clamp(0, 100)` pada `hunger`, `happiness`, dan `energy`, *computed getter* untuk `status` (evaluasi ketat berurutan dari atas ke bawah: `Sakit` $\rightarrow$ `Lapar` $\rightarrow$ `Lelah` $\rightarrow$ `Sehat` dengan `happiness < 10`), `stage`, dan `playCoinReward` (tanpa masuk `toJson()`), serta menyimpan `sickHours` dan `lastVitaminDay` langsung di objek `Pet`.
+Mengadopsi **Rich Domain Model** di `lib/domain/models/` untuk aturan bisnis murni (sinkron, deterministik, tanpa efek samping, dan hanya bergantung pada properti objek serta `GameRules`). Orkestrasi asinkron lintas repository tetap di `UseCase`, sedangkan state tampilan dan interaksi UI tetap di `ViewModel`.
 
 **Rationale:**
-Berdasarkan *Official Flutter Architecture Guide* (*Immutable Data Models*) dan Bab 6 *Flutter Design Patterns and Best Practices* (Orlova et al., 2024), model *immutable* mencegah mutasi state tak terduga dan menghitung nilai turunan lewat *getter* menjamin *Single Source of Truth* tanpa risiko status usang (*stale state*).
+Mengacu pada *Dependency Rule* (*Clean Architecture*), layer `domain` (`UseCase`) dilarang mengimpor `ViewModel`. Menempatkan aturan bisnis inti di Model menjadikannya *Single Source of Truth* yang langsung bisa dipakai seluruh `UseCase` dan `ViewModel` dari 3 modul tanpa duplikasi rumus.
 
 **Rejected alternative:**
-Menyimpan `status` dan `stage` sebagai field yang diperbarui manual di tiap `UseCase`, ditolak karena melanggar `NFR-ARS-08` dan rawan tidak sinkron saat stat berubah.
+1. **Anemic Domain Model (Logika di `ViewModel`):** Ditolak karena `AdvanceTimeUseCase`, `StartExpeditionUseCase`, dan `BuyItemUseCase` tidak dapat mengakses `ViewModel`, memaksa penulisan ulang aturan yang sama di banyak tempat.
+2. **Pemisahan DTO di `lib/data/dtos/`:** Ditolak karena menambah 8 file pemetaan (*boilerplate*) yang berlebihan untuk penyimpanan lokal `shared_preferences`.
 
 **Consequences:**
-* **Biaya:** Setiap perubahan stat mengalokasikan objek `Pet` baru dan getter mengevaluasi syarat tiap kali diakses.
-* **Lebih mudah:** Status, stage, dan hadiah koin bermain selalu sinkron dengan stat, angka stat mustahil keluar dari `0–100`, serta penghapusan pet kabur (`FR-PET-09`) otomatis membersihkan seluruh data terkait pet tersebut.
-* **Lebih sulit:** Semua pembaruan data pet wajib melewati `copyWith()` (termasuk flag `clearLastVitaminDay` untuk mereset field nullable).
+- **Biaya:** Model di `lib/domain/models/` memuat serialisasi JSON (`toJson`/`fromJson`) sekaligus aturan bisnis murni.
+- **Lebih mudah:** Menjaga konsistensi aturan bisnis lintas modul dan menguji logika entitas lewat unit test tanpa membuat `ViewModel` atau widget.
+- **Lebih sulit:** Memerlukan disiplin tim agar model tetap steril dari operasi `async`, pemanggilan repository, maupun dependensi UI Flutter (`Color`, `BuildContext`).
+
+## ADR-4: Penegakan Domain Invariant dan Deserialisasi Ketat pada Model Pet
+Author: Mario Ekadharma P. Ladjo
+
+**Context:** Menjamin integritas entitas `Pet` sesuai SRS: stat `0–100`, status `Sakit` (`hunger >= 80 || happiness <= 10`) dengan prioritas `Sakit -> Lapar -> Lelah -> Sehat`, serta kepemilikan spesies (`PetSpecies`) baik saat instansiasi baru maupun pemuatan save lokal (`NFR-DAT-01`).
+
+**Decision:**
+Menerapkan *clamping* `0–100` (`GameRules`) untuk `hunger`, `happiness`, dan `energy` langsung pada *initializer list* konstruktor `const Pet`. Field `species` (`enum PetSpecies`) bersifat `required` di konstruktor, sementara `Pet.fromJson()` memberi fallback `PetSpecies.cat` khusus jika key `'species'` bernilai `null` (save lama) dan melempar `FormatException` jika nilainya tidak dikenal atau bertipe invalid.
+
+**Rationale:**
+Mengacu pada prinsip *Always-Valid Domain Model* dan *Fail-Fast*, *clamping* di konstruktor menjamin stat legal dari semua jalur (`copyWith()`, `fromJson()`, maupun instansiasi langsung). Validasi ketat pada `fromJson()` mencegah data korup lolos secara diam-diam (*silent corruption*).
+
+**Rejected alternative:**
+1. **Clamping hanya di `copyWith()`/`UseCase`:** Ditolak karena stat ilegal masih bisa lolos lewat konstruktor langsung atau hasil deserialisasi.
+2. **Fallback `orElse: () => PetSpecies.cat` untuk semua nilai di `fromJson()`:** Ditolak karena menyembunyikan save rusak atau typo key alih-alih mendeteksinya sejak awal.
+
+**Consequences:**
+- **Biaya:** `PetRepositoryImpl` wajib membungkus `Pet.fromJson()` dengan `try/catch` untuk menangani `FormatException`.
+- **Lebih mudah:** Stat `0–100` terjamin otomatis di seluruh aplikasi, `copyWith()` lebih ringkas, dan compiler memaksa penentuan `species` saat membuat `Pet` baru.
+- **Lebih sulit:** Pembuatan objek `Pet` di unit test wajib selalu mengisi parameter `species`.
+
+## ADR-5: Enkapsulasi Persistensi Lokal via StorageService dengan Key Terisolasi
+Author: Jevlin Misael Chandra
+
+**Context:** Seluruh 7 repository memerlukan penyimpanan lokal via `shared_preferences` (`NFR-DAT-01`), termasuk fitur reset game. Pengerjaan paralel 3 anggota berisiko memicu bentrok nama key, kegagalan simpan diam-diam (*silent failure*), serta terhapusnya data di luar cakupan aplikasi saat reset.
+
+**Decision:**
+Membungkus `SharedPreferences` di `lib/data/services/storage_service.dart` dengan konstanta key terpusat (`allKeys`). Method `clearAll()` menghapus hanya daftar `allKeys` secara iteratif via `_prefs.remove(key)`. Semua operasi tulis mengembalikan `Future<bool>`, dan mutasi persisten (termasuk `PetRepository.selectPet()`) dibuat `Future<void>` dengan pengecekan `bool` di `RepositoryImpl` sebelum memperbarui memori dan memanggil `notifyListeners()`.
+
+**Rationale:**
+Mengacu pada prinsip *Encapsulation* dan *Single Responsibility Principle*, sentralisasi key mencegah typo dan tabrakan antar-modul, penghapusan selektif menjaga data non-PiaraKu tetap aman, dan validasi `bool` memastikan state memori serta UI (`Listenable`) selalu sinkron dengan disk.
+
+**Rejected alternative:**
+1. **Akses `SharedPreferences` langsung di tiap `RepositoryImpl`:** Ditolak karena menyebar string key di 7 file berbeda dan mempersulit *mocking* saat unit test.
+2. **Menggunakan `_prefs.clear()` untuk reset game:** Ditolak karena bersifat destruktif terhadap preferensi lain di luar PiaraKu.
+
+**Consequences:**
+- **Biaya:** Menambah satu kelas *wrapper* `StorageService` dan mewajibkan `await` pada aksi persisten lokal seperti `selectPet()`.
+- **Lebih mudah:** Mencegah bentrokan key antar-anggota, mengamankan operasi reset, dan mendeteksi kegagalan tulis sejak di layer repository.
+- **Lebih sulit:** Setiap penambahan key baru wajib didaftarkan terlebih dahulu ke `StorageService` dan `allKeys`.
+
+## ADR-6: Isolasi Service Eksternal dengan Model Domain Bertipe (ExpeditionRewardResult)
+Author: Jevlin Misael Chandra
+
+**Context:** *Starter service* `ExpeditionService` (tidak boleh dimodifikasi sesuai SRS) mengembalikan hadiah klaim ekspedisi (`FR-EKS-05`) dalam bentuk `Map<String, dynamic>`. Kontrak `ExpeditionRepository` perlu meneruskannya ke `ClaimRewardUseCase` tanpa melanggar isolasi layer domain (`NFR-ARS-02`, `NFR-ARS-06`).
+
+**Decision:**
+Membuat model domain `ExpeditionRewardResult` (`coins`, `bonusItemId`, `hasBonusItem`) di `lib/domain/models/expedition_reward_result.dart` sebagai tipe kembalian `ExpeditionRepository.requestServerReward(String destinationId)`. Seluruh pemetaan dari `Map<String, dynamic>` milik `ExpeditionService` diisolasi di `ExpeditionRepositoryImpl`.
+
+**Rationale:**
+Mengacu pada pola *Anti-Corruption Layer* (*DDD*) dan *Compile-Time Type Safety*, pemetaan di repository melindungi `ClaimRewardUseCase` dari ketergantungan nama key JSON mentah milik `ExpeditionService` dan mencegah bug typo key saat runtime.
+
+**Rejected alternative:**
+1. **Mengembalikan `Future>` di kontrak repository:** Ditolak karena membocorkan struktur data mentah ke layer domain dan menghilangkan pengecekan tipe oleh compiler.
+2. **Memodifikasi `ExpeditionService` langsung:** Ditolak karena melanggar batasan SRS terhadap file service bawaan.
+
+**Consequences:**
+- **Biaya:** Menambah 1 file model domain (`expedition_reward_result.dart`) dan logika pemetaan di `ExpeditionRepositoryImpl`.
+- **Lebih mudah:** `ClaimRewardUseCase` tetap bersih, *type-safe*, dan mudah diuji dengan *fake repository* tanpa *mock map* mentah.
+- **Lebih sulit:** Perubahan struktur respons `ExpeditionService` mengharuskan pembaruan kode pemetaan di `ExpeditionRepositoryImpl`.
+
+## ADR-7: Strategi Harga 3 Lapis pada ShopItem untuk Twist TW-08 dan TW-11
+Author: Jonathan Adriel Livanno
+
+**Context:** Modul B menerapkan dua *Group Twist* sekaligus—**TW-08** (*Market Day* jam 48–71, diskon 20% dibulatkan ke bawah) dan **TW-11** (*Floating Prices* ±10% setiap reload katalog)—sambil menjaga acuan harga jual 50% (`FR-TKO-04`) dan kompensasi tas penuh tetap pada harga dasar asli.
+
+**Decision:**
+Menerapkan 3 lapis harga pada `ShopItem` dan menghapus parameter `currentHour` dari `ShopRepository.fetchCatalog()`:
+1. `basePrice`: harga dasar tetap (`GameRules`) sebagai acuan jual 50% dan kompensasi tas penuh.
+2. `catalogPrice`: harga hasil fluktuasi TW-11 (±10%) yang dikunci saat `fetchCatalog()`.
+3. `effectivePrice(int currentHour)`: menghitung diskon TW-08 secara dinamis dengan pembagian integer `(catalogPrice * GameRules.marketDayPriceMultiplierPercent) ~/ 100` saat `GameRules.isMarketDay(currentHour)` bernilai `true`.
+
+**Rationale:**
+Memisahkan waktu evaluasi TW-11 (per reload katalog) dari TW-08 (dinamis per jam) mencegah harga menjadi *stale* saat jam berganti melewati batas 48/71 tanpa reload ulang. Aritmetika integer `~/ 100` dipilih menggantikan perkalian `double` untuk menghindari galat presisi *floating-point* saat pembulatan ke bawah.
+
+**Rejected alternative:**
+1. **Model 2 lapis (`basePrice` & `currentPrice`) lewat `fetchCatalog(currentHour)`:** Ditolak karena harga diskon tidak ikut berubah saat jam maju melewati batas Market Day, atau memaksa reload ulang yang memicu pengacakan ulang TW-11.
+2. **Rumus `(catalogPrice * 0.8).floor()`:** Ditolak karena presisi *floating-point* dapat menghasilkan nilai seperti `19.999999999999996` yang keliru dibulatkan menjadi `19` alih-alih `20`.
+
+**Consequences:**
+- **Biaya:** Pemanggil harga beli aktual (`ShopViewModel` dan `BuyItemUseCase`) wajib meneruskan `currentHour` dari `GameClockRepository` ke `effectivePrice(currentHour)`.
+- **Lebih mudah:** Efek TW-08 dan TW-11 terpisah bersih, harga tampilan dan pemotongan saldo selalu sinkron dengan jam aktif, serta hasil pembulatan ke bawah akurat.
+- **Lebih sulit:** Penambahan *twist* harga baru yang bergantung pada kondisi di luar jam game memerlukan perluasan parameter pada `effectivePrice`.

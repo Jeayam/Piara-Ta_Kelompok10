@@ -1,7 +1,7 @@
 class GameRules {
   GameRules._();
 
-  // Initial Game State dari Section 3.3 Modul A 
+  // Initial Game State dari Section 3.3 Modul A
   static const int initialCoins = 100;
   static const int initialHour = 0;
   static const int initialBiskuitCount = 2;
@@ -18,19 +18,19 @@ class GameRules {
   static const int minPetNameLength = 1;
   static const int maxPetNameLength = 12;
   static const int adoptCostCoins = 150;
-  
 
   // Pet Thresholds Section 3.3
-  static const int sickHungerThreshold = 80;      // Hunger >= 80
-  static const int sickHappinessThreshold = 10;   // Happiness < 10
-  static const int hungryThreshold = 50;          // Hunger >= 50
-  static const int tiredEnergyThreshold = 20;     // Energy <= 20
-  static const int runawaySickHours = 24;         // FR-PET-09
+  static const int sickHungerThreshold = 80; // Hunger >= 80
+  static const int sickHappinessThreshold = 10; // Happiness <= 10
+  static const int hungryThreshold = 50; // Hunger >= 50
+  static const int tiredEnergyThreshold = 20; // Energy <= 20
+  static const int runawaySickHours = 24; // FR-PET-09
 
   // Growth Stage  (Section 3.3) ---
-  static const int teenMinAge = 24;               // Age >= 24 dipakai juga untuk baby yang age < 24
-  static const int adultMinAge = 72;              // Age >= 72
-  static const int adultMinCp = 30;               // CP >= 30
+  static const int teenMinAge =
+      24; // Age >= 24 dipakai juga untuk baby yang age < 24
+  static const int adultMinAge = 72; // Age >= 72
+  static const int adultMinCp = 30; // CP >= 30
   static const int playCoinsBaby = 3;
   static const int playCoinsTeen = 5;
   static const int playCoinsAdult = 8;
@@ -39,7 +39,8 @@ class GameRules {
   static const int hoursPerDay = 24;
   static const int dailyAllowanceCoins = 20;
   static const int sleepDurationHours = 3;
-  static const int sleepRejectEnergyThreshold = 90; // Energy >= 90 ditolak (FR-PET-04)
+  static const int sleepRejectEnergyThreshold =
+      90; // Energy >= 90 ditolak (FR-PET-04)
   static const int skipDurationHours = 1; // FR-WKT-01 skip 1 jam
 
   // Efek per jam saat di rumah (FR-WKT-03)
@@ -60,11 +61,12 @@ class GameRules {
   static const int playHappinessWithBall = 25;
   static const int playEnergyCost = 10;
   static const int playHungerGain = 5;
-  static const int playMinEnergy = 15;            // Energy < 15 ditolak Terlalu lelah
+  static const int playMinEnergy = 15; // Energy < 15 ditolak Terlalu lelah
   static const int playCpGain = 1;
 
   // Efek item (FR-PET-06 & Section 3.4)
-  static const int foodRejectHungerThreshold = 10; // Hunger < 10 ditolak masih kenyang
+  static const int foodRejectHungerThreshold =
+      10; // Hunger < 10 ditolak masih kenyang
   static const int feedCpGain = 1;
   static const int biskuitHungerDelta = -15;
   static const int ikanBakarHungerDelta = -35;
@@ -72,13 +74,13 @@ class GameRules {
   static const int obatHappinessDelta = 30;
   static const int vitaminEnergyDelta = 40;
 
-  //  Shop, Inventory & Wallet (Section 3.4 & SVC-01) 
-  static const int maxInventoryCapacity = 10;     // FR-TKO-02
-  static const int minBuyQuantity = 1;            // FR-TKO-03
-  static const int maxBuyQuantity = 5;            // FR-TKO-03
-  static const int maxBallOwned = 1;              // FR-TKO-03
-  static const int recentTransactionsLimit = 20;  // FR-TKO-05
-  static const int sellPriceDivisor = 2;          // 50% dibulatkan ke bawah FR-TKO-04
+  //  Shop, Inventory & Wallet (Section 3.4 & SVC-01)
+  static const int maxInventoryCapacity = 10; // FR-TKO-02
+  static const int minBuyQuantity = 1; // FR-TKO-03
+  static const int maxBuyQuantity = 5; // FR-TKO-03
+  static const int maxBallOwned = 1; // FR-TKO-03
+  static const int recentTransactionsLimit = 20; // FR-TKO-05
+  static const int sellPriceDivisor = 2; // 50% dibulatkan ke bawah FR-TKO-04
   static const int fullBagCompensationDivisor = 2;
 
   static const String biskuitItemId = 'biskuit';
@@ -109,6 +111,9 @@ class GameRules {
   static const int marketDayStartHour = 48;
   static const int marketDayEndHour = 71;
   static const int marketDayPriceMultiplierPercent = 80;
+
+  static bool isMarketDay(int currentHour) =>
+      currentHour >= marketDayStartHour && currentHour <= marketDayEndHour;
 
   // TW-11: Floating Prices (±10% setiap reload katalog, dibulatkan)
   static const double floatingPriceMinFactor = 0.90;
