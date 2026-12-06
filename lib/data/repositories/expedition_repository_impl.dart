@@ -1,0 +1,260 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../../domain/models/expedition_destination.dart';
+import '../../domain/models/expedition_reward_result.dart';
+import '../../domain/models/pending_reward.dart';
+import '../../domain/models/pet.dart';
+import '../../domain/models/running_expedition.dart';
+import '../../domain/repositories/expedition_repository.dart';
+import '../services/expedition_service.dart';
+import '../services/storage_service.dart';
+
+class ExpeditionRepositoryImpl extends ChangeNotifier
+    implements ExpeditionRepository {
+  ExpeditionRepositoryImpl({
+    required this.storageService,
+    required this.expeditionService,
+  });
+
+  final StorageService storageService;
+  final ExpeditionService expeditionService;
+
+  List<ExpeditionDestination> _destinations = [];
+  List<RunningExpedition> _runningExpeditions = [];
+  List<PendingReward> _pendingRewards = [];
+  int _claimedRewardsCount = 0;
+
+  @override
+  List<ExpeditionDestination> get destinations =>
+      List.unmodifiable(_destinations);
+
+  @override
+  List<RunningExpedition> get runningExpeditions =>
+      List.unmodifiable(_runningExpeditions);
+
+  @override
+  List<PendingReward> get pendingRewards => List.unmodifiable(_pendingRewards);
+
+  @override
+  int get claimedRewardsCount => _claimedRewardsCount;
+
+  @override
+  bool isPetOnExpedition(String petId) {
+    return _runningExpeditions.any((expedition) => expedition.petId == petId);
+  }
+
+  @override
+  RunningExpedition? getActiveExpeditionForPet(String petId) {
+    for (final expedition in _runningExpeditions) {
+      if (expedition.petId == petId) {
+        return expedition;
+      }
+    }
+
+    return null;
+  }
+
+  @override
+  Future<List<ExpeditionDestination>> fetchDestinations() async {
+    final serviceDestinations = await expeditionService.fetchDestinations();
+
+    final destinations = serviceDestinations.map((data) {
+      return ExpeditionDestination(
+        id: data['id'] as String,
+        name: data['name'] as String,
+        durationHours: data['hours'] as int,
+        minEnergy: data['minEnergy'] as int,
+        energyCost: data['energyCost'] as int,
+        minStage: PetStage.values.firstWhere(
+          (stage) => stage.name == data['minStage'],
+        ),
+        minCoins: data['coinMin'] as int,
+        maxCoins: data['coinMax'] as int,
+      );
+    }).toList();
+
+    _destinations = destinations;
+    notifyListeners();
+
+    return List.unmodifiable(_destinations);
+  }
+
+  @override
+  Future<void> startExpedition(RunningExpedition expedition) async {
+    _runningExpeditions = [..._runningExpeditions, expedition];
+
+    await _saveRunningExpeditions();
+    notifyListeners();
+  }
+
+  @override
+  Future<int> completeFinishedExpeditions(int currentHour) async {
+    final finishedExpeditions = _runningExpeditions
+        .where((expedition) => expedition.isFinishedAt(currentHour))
+        .toList();
+
+    if (finishedExpeditions.isEmpty) {
+      return 0;
+    }
+
+    final finishedIds = finishedExpeditions
+        .map((expedition) => expedition.id)
+        .toSet();
+
+    final newPendingRewards = finishedExpeditions.map((expedition) {
+      return PendingReward(
+        id: 'reward_${expedition.id}',
+        petId: expedition.petId,
+        petName: expedition.petName,
+        destinationId: expedition.destinationId,
+        destinationName: expedition.destinationName,
+        completedHour: currentHour,
+      );
+    }).toList();
+
+    _runningExpeditions = _runningExpeditions
+        .where((expedition) => !finishedIds.contains(expedition.id))
+        .toList();
+
+    _pendingRewards = [..._pendingRewards, ...newPendingRewards];
+
+    await _saveRunningExpeditions();
+    await _savePendingRewards();
+
+    notifyListeners();
+
+    return finishedExpeditions.length;
+  }
+
+  @override
+  Future<ExpeditionRewardResult> requestServerReward(
+    String destinationId,
+  ) async {
+    final result = await expeditionService.claimReward(destinationId);
+
+    return ExpeditionRewardResult(
+      coins: result['coins'] as int,
+      bonusItemId: result['item'] as String?,
+    );
+  }
+
+  @override
+  Future<void> removePendingReward(String rewardId) async {
+    final rewardExists = _pendingRewards.any((reward) => reward.id == rewardId);
+
+    if (!rewardExists) {
+      return;
+    }
+
+    final updatedPendingRewards = _pendingRewards
+        .where((reward) => reward.id != rewardId)
+        .toList();
+
+    final updatedClaimedRewardsCount = _claimedRewardsCount + 1;
+
+    final previousJson = jsonEncode(
+      _pendingRewards.map((item) => item.toJson()).toList(),
+    );
+
+    final updatedJson = jsonEncode(
+      updatedPendingRewards.map((item) => item.toJson()).toList(),
+    );
+
+    final pendingSaved = await storageService.setString(
+      StorageService.keyPendingRewards,
+      updatedJson,
+    );
+
+    if (!pendingSaved) {
+      throw Exception('Gagal menyimpan pending rewards.');
+    }
+
+    final countSaved = await storageService.setInt(
+      StorageService.keyClaimedRewardsCount,
+      updatedClaimedRewardsCount,
+    );
+
+    if (!countSaved) {
+      final rollbackSaved = await storageService.setString(
+        StorageService.keyPendingRewards,
+        previousJson,
+      );
+
+      if (!rollbackSaved) {
+        throw StateError(
+          'Gagal menyimpan counter dan memulihkan pending rewards.',
+        );
+      }
+
+      throw Exception('Gagal menyimpan jumlah klaim ekspedisi.');
+    }
+
+    _pendingRewards = updatedPendingRewards;
+    _claimedRewardsCount = updatedClaimedRewardsCount;
+
+    notifyListeners();
+  }
+
+  @override
+  Future<void> load() async {
+    final runningJson = storageService.getString(
+      StorageService.keyRunningExpeditions,
+    );
+
+    final pendingJson = storageService.getString(
+      StorageService.keyPendingRewards,
+    );
+
+    _claimedRewardsCount =
+        storageService.getInt(StorageService.keyClaimedRewardsCount) ?? 0;
+
+    try {
+      if (runningJson != null) {
+        final decoded = jsonDecode(runningJson) as List<dynamic>;
+
+        _runningExpeditions = decoded.map((item) {
+          return RunningExpedition.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          );
+        }).toList();
+      }
+
+      if (pendingJson != null) {
+        final decoded = jsonDecode(pendingJson) as List<dynamic>;
+
+        _pendingRewards = decoded.map((item) {
+          return PendingReward.fromJson(Map<String, dynamic>.from(item as Map));
+        }).toList();
+      }
+    } catch (error) {
+      _runningExpeditions = [];
+      _pendingRewards = [];
+      _claimedRewardsCount = 0;
+
+      await _saveRunningExpeditions();
+      await _savePendingRewards();
+
+      await storageService.setInt(StorageService.keyClaimedRewardsCount, 0);
+    }
+
+    notifyListeners();
+  }
+
+  Future<void> _saveRunningExpeditions() async {
+    final json = jsonEncode(
+      _runningExpeditions.map((item) => item.toJson()).toList(),
+    );
+
+    await storageService.setString(StorageService.keyRunningExpeditions, json);
+  }
+
+  Future<void> _savePendingRewards() async {
+    final json = jsonEncode(
+      _pendingRewards.map((item) => item.toJson()).toList(),
+    );
+
+    await storageService.setString(StorageService.keyPendingRewards, json);
+  }
+}
