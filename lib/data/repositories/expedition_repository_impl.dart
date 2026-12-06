@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -42,7 +43,9 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
 
   @override
   bool isPetOnExpedition(String petId) {
-    return _runningExpeditions.any((expedition) => expedition.petId == petId);
+    return _runningExpeditions.any(
+      (expedition) => expedition.petId == petId,
+    );
   }
 
   @override
@@ -83,50 +86,98 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
 
   @override
   Future<void> startExpedition(RunningExpedition expedition) async {
-    _runningExpeditions = [..._runningExpeditions, expedition];
+    // Siapkan data baru tanpa mengubah state terlebih dahulu.
+    final updatedExpeditions = [
+      ..._runningExpeditions,
+      expedition,
+    ];
 
-    await _saveRunningExpeditions();
-    notifyListeners();
-  }
+    // Simpan data baru ke SharedPreferences.
+    final saved = await _saveRunningExpeditions(updatedExpeditions);
 
-  @override
-  Future<int> completeFinishedExpeditions(int currentHour) async {
-    final finishedExpeditions = _runningExpeditions
-        .where((expedition) => expedition.isFinishedAt(currentHour))
-        .toList();
-
-    if (finishedExpeditions.isEmpty) {
-      return 0;
+    // Batalkan proses jika penyimpanan gagal.
+    if (!saved) {
+      throw StateError('Gagal menyimpan data ekspedisi.');
     }
 
-    final finishedIds = finishedExpeditions
-        .map((expedition) => expedition.id)
-        .toSet();
-
-    final newPendingRewards = finishedExpeditions.map((expedition) {
-      return PendingReward(
-        id: 'reward_${expedition.id}',
-        petId: expedition.petId,
-        petName: expedition.petName,
-        destinationId: expedition.destinationId,
-        destinationName: expedition.destinationName,
-        completedHour: currentHour,
-      );
-    }).toList();
-
-    _runningExpeditions = _runningExpeditions
-        .where((expedition) => !finishedIds.contains(expedition.id))
-        .toList();
-
-    _pendingRewards = [..._pendingRewards, ...newPendingRewards];
-
-    await _saveRunningExpeditions();
-    await _savePendingRewards();
+    // Perbarui state setelah penyimpanan berhasil.
+    _runningExpeditions = updatedExpeditions;
 
     notifyListeners();
-
-    return finishedExpeditions.length;
   }
+
+  
+@override
+Future<int> completeFinishedExpeditions(int currentHour) async {
+  final finishedExpeditions = _runningExpeditions
+      .where((expedition) => expedition.isFinishedAt(currentHour))
+      .toList();
+
+  if (finishedExpeditions.isEmpty) {
+    return 0;
+  }
+
+  // Simpan state lama untuk kebutuhan rollback.
+  final previousRunning = _runningExpeditions;
+  final previousPending = _pendingRewards;
+
+  final finishedIds = finishedExpeditions
+      .map((expedition) => expedition.id)
+      .toSet();
+
+  // Siapkan daftar ekspedisi yang masih berjalan.
+  final updatedRunning = previousRunning
+      .where((expedition) => !finishedIds.contains(expedition.id))
+      .toList();
+
+  // Siapkan hadiah baru dari ekspedisi yang selesai.
+  final newPendingRewards = finishedExpeditions.map((expedition) {
+    return PendingReward(
+      id: 'reward_${expedition.id}',
+      petId: expedition.petId,
+      petName: expedition.petName,
+      destinationId: expedition.destinationId,
+      destinationName: expedition.destinationName,
+      completedHour: currentHour,
+    );
+  }).toList();
+
+  final updatedPending = [
+    ...previousPending,
+    ...newPendingRewards,
+  ];
+
+  // Simpan daftar ekspedisi terlebih dahulu.
+  final runningSaved = await _saveRunningExpeditions(updatedRunning);
+
+  if (!runningSaved) {
+    throw StateError('Gagal menyimpan perubahan ekspedisi.');
+  }
+
+  // Simpan daftar hadiah.
+  final pendingSaved = await _savePendingRewards(updatedPending);
+
+  if (!pendingSaved) {
+    // Batalkan penyimpanan pertama jika penyimpanan hadiah gagal.
+    final rollbackSaved = await _saveRunningExpeditions(previousRunning);
+
+    if (!rollbackSaved) {
+      throw StateError(
+        'Gagal menyimpan hadiah dan memulihkan data ekspedisi.',
+      );
+    }
+
+    throw StateError('Gagal menyimpan pending rewards.');
+  }
+
+  // Perbarui state hanya jika kedua penyimpanan berhasil.
+  _runningExpeditions = updatedRunning;
+  _pendingRewards = updatedPending;
+
+  notifyListeners();
+
+  return finishedExpeditions.length;
+}
 
   @override
   Future<ExpeditionRewardResult> requestServerReward(
@@ -142,7 +193,9 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
 
   @override
   Future<void> removePendingReward(String rewardId) async {
-    final rewardExists = _pendingRewards.any((reward) => reward.id == rewardId);
+    final rewardExists = _pendingRewards.any(
+      (reward) => reward.id == rewardId,
+    );
 
     if (!rewardExists) {
       return;
@@ -225,7 +278,9 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
         final decoded = jsonDecode(pendingJson) as List<dynamic>;
 
         _pendingRewards = decoded.map((item) {
-          return PendingReward.fromJson(Map<String, dynamic>.from(item as Map));
+          return PendingReward.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          );
         }).toList();
       }
     } catch (error) {
@@ -236,25 +291,43 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
       await _saveRunningExpeditions();
       await _savePendingRewards();
 
-      await storageService.setInt(StorageService.keyClaimedRewardsCount, 0);
+      await storageService.setInt(
+        StorageService.keyClaimedRewardsCount,
+        0,
+      );
     }
 
     notifyListeners();
   }
 
-  Future<void> _saveRunningExpeditions() async {
+  Future<bool> _saveRunningExpeditions([
+    List<RunningExpedition>? expeditions,
+  ]) async {
+    final dataToSave = expeditions ?? _runningExpeditions;
+
     final json = jsonEncode(
-      _runningExpeditions.map((item) => item.toJson()).toList(),
+      dataToSave.map((item) => item.toJson()).toList(),
     );
 
-    await storageService.setString(StorageService.keyRunningExpeditions, json);
+    return storageService.setString(
+      StorageService.keyRunningExpeditions,
+      json,
+    );
   }
 
-  Future<void> _savePendingRewards() async {
+
+    Future<bool> _savePendingRewards([
+      List<PendingReward>? rewards,
+    ]) async {
+    final dataToSave = rewards ?? _pendingRewards;
+
     final json = jsonEncode(
-      _pendingRewards.map((item) => item.toJson()).toList(),
+      dataToSave.map((item) => item.toJson()).toList(),
     );
 
-    await storageService.setString(StorageService.keyPendingRewards, json);
+    return storageService.setString(
+      StorageService.keyPendingRewards,
+      json,
+    );
   }
 }
