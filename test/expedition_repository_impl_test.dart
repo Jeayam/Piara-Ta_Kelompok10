@@ -7,8 +7,8 @@ import 'package:vp_piaraku_kelompok_10/data/repositories/expedition_repository_i
 import 'package:vp_piaraku_kelompok_10/data/services/expedition_service.dart';
 import 'package:vp_piaraku_kelompok_10/data/services/storage_service.dart';
 import 'package:vp_piaraku_kelompok_10/domain/models/running_expedition.dart';
+import 'package:vp_piaraku_kelompok_10/domain/models/pending_reward.dart';
 
-// Fake Storage Service untuk menyimulasikan kegagalan penyimpanan.
 class FakeStorageService extends StorageService {
   FakeStorageService(super.prefs);
 
@@ -257,5 +257,82 @@ void main() {
       final savedData = jsonDecode(savedJson!) as List<dynamic>;
       expect(savedData.first['rewardResult'], isNull);
     });
+  });
+
+  test('pending rewards rusak tidak menghapus running expeditions', () async {
+    // Simpan satu running expedition yang valid.
+    await storageService.setString(
+      StorageService.keyRunningExpeditions,
+      jsonEncode([expedition.toJson()]),
+    );
+
+    // Simulasikan pending rewards yang rusak.
+    await storageService.setString(
+      StorageService.keyPendingRewards,
+      '{json-rusak',
+    );
+
+    await storageService.setInt(StorageService.keyClaimedRewardsCount, 2);
+
+    await repository.load();
+
+    // Running expedition tetap berhasil dipulihkan.
+    expect(repository.runningExpeditions.length, 1);
+    expect(repository.runningExpeditions.first.id, 'expedition-1');
+
+    // Pending rewards direset secara independen.
+    expect(repository.pendingRewards, isEmpty);
+
+    // Counter klaim tidak ikut direset.
+    expect(repository.claimedRewardsCount, 2);
+
+    final savedPending = preferences.getString(
+      StorageService.keyPendingRewards,
+    );
+
+    expect(jsonDecode(savedPending!), isEmpty);
+  });
+
+  test('running expeditions rusak tidak menghapus pending rewards', () async {
+    final pendingReward = PendingReward(
+      id: 'reward-1',
+      petId: 'pet-1',
+      petName: 'Mochi',
+      destinationId: 'taman',
+      destinationName: 'Taman Kota',
+      completedHour: 14,
+    );
+
+    // Simulasikan running expeditions yang rusak.
+    await storageService.setString(
+      StorageService.keyRunningExpeditions,
+      '{json-rusak',
+    );
+
+    // Simpan pending reward yang valid.
+    await storageService.setString(
+      StorageService.keyPendingRewards,
+      jsonEncode([pendingReward.toJson()]),
+    );
+
+    await storageService.setInt(StorageService.keyClaimedRewardsCount, 2);
+
+    await repository.load();
+
+    // Running expeditions direset secara independen.
+    expect(repository.runningExpeditions, isEmpty);
+
+    // Pending reward tetap berhasil dipulihkan.
+    expect(repository.pendingRewards.length, 1);
+    expect(repository.pendingRewards.first.id, 'reward-1');
+
+    // Counter klaim tidak ikut direset.
+    expect(repository.claimedRewardsCount, 2);
+
+    final savedRunning = preferences.getString(
+      StorageService.keyRunningExpeditions,
+    );
+
+    expect(jsonDecode(savedRunning!), isEmpty);
   });
 }

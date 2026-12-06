@@ -287,8 +287,11 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
     _claimedRewardsCount =
         storageService.getInt(StorageService.keyClaimedRewardsCount) ?? 0;
 
-    try {
-      if (runningJson != null) {
+    // Memuat running expeditions secara independen.
+    _runningExpeditions = [];
+
+    if (runningJson != null) {
+      try {
         final decoded = jsonDecode(runningJson) as List<dynamic>;
 
         _runningExpeditions = decoded.map((item) {
@@ -296,24 +299,35 @@ class ExpeditionRepositoryImpl extends ChangeNotifier
             Map<String, dynamic>.from(item as Map),
           );
         }).toList();
-      }
+      } catch (error) {
+        _runningExpeditions = [];
 
-      if (pendingJson != null) {
+        final saved = await _saveRunningExpeditions();
+
+        if (!saved) {
+          throw StateError('Gagal memulihkan running expeditions.');
+        }
+      }
+    }
+
+    _pendingRewards = [];
+
+    if (pendingJson != null) {
+      try {
         final decoded = jsonDecode(pendingJson) as List<dynamic>;
 
         _pendingRewards = decoded.map((item) {
           return PendingReward.fromJson(Map<String, dynamic>.from(item as Map));
         }).toList();
+      } catch (error) {
+        _pendingRewards = [];
+
+        final saved = await _savePendingRewards();
+
+        if (!saved) {
+          throw StateError('Gagal memulihkan pending rewards.');
+        }
       }
-    } catch (error) {
-      _runningExpeditions = [];
-      _pendingRewards = [];
-      _claimedRewardsCount = 0;
-
-      await _saveRunningExpeditions();
-      await _savePendingRewards();
-
-      await storageService.setInt(StorageService.keyClaimedRewardsCount, 0);
     }
 
     notifyListeners();
