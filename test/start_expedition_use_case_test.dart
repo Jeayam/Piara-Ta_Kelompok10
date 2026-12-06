@@ -343,5 +343,64 @@ void main() {
       expect(petRepository.getById('pet-1')!.energy, 70);
       expect(expeditionRepository.runningExpeditions, isEmpty);
     });
+  
+    test('menolak jika pet tidak ditemukan', () async {
+      setup();
+
+      await expectLater(
+        useCase(
+          petId: 'pet-tidak-ada',
+          destinationId: 'taman',
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(petRepository.pets.length, 1);
+      expect(petRepository.getById('pet-1')!.energy, 70);
+      expect(expeditionRepository.runningExpeditions, isEmpty);
+    });
+
+    test('menolak jika destinasi tidak ditemukan', () async {
+      setup(destinations: []);
+
+      await expectLater(
+        useCase(
+          petId: 'pet-1',
+          destinationId: 'destinasi-tidak-ada',
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(petRepository.getById('pet-1')!.energy, 70);
+      expect(expeditionRepository.runningExpeditions, isEmpty);
+    });
+
+    test('menolak pet yang sedang menjalani ekspedisi', () async {
+      setup();
+
+      expeditionRepository.runningExpeditions.add(
+        RunningExpedition(
+          id: 'expedition_pet-1_5',
+          petId: 'pet-1',
+          petName: 'Mochi',
+          destinationId: 'taman',
+          destinationName: 'Taman Kota',
+          startHour: 5,
+          endHour: 9,
+        ),
+      );
+
+      await expectLater(
+        useCase(
+          petId: 'pet-1',
+          destinationId: 'taman',
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(petRepository.getById('pet-1')!.energy, 70);
+      expect(expeditionRepository.runningExpeditions.length, 1);
+    });
+
   });
 }
