@@ -41,9 +41,7 @@ class ClaimRewardUseCase {
       throw StateError('Hadiah ekspedisi tidak ditemukan.');
     }
 
-    final result = await expeditionRepository.requestServerReward(
-      pendingReward.destinationId,
-    );
+    final result = await expeditionRepository.requestServerReward(rewardId);
 
     InventoryItem? bonusItem;
 

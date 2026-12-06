@@ -16,4 +16,13 @@ class ExpeditionRewardResult {
       bonusItemId: clearBonusItem ? null : (bonusItemId ?? this.bonusItemId),
     );
   }
+
+  Map<String, dynamic> toJson() => {'coins': coins, 'bonusItemId': bonusItemId};
+
+  factory ExpeditionRewardResult.fromJson(Map<String, dynamic> json) {
+    return ExpeditionRewardResult(
+      coins: json['coins'] as int,
+      bonusItemId: json['bonusItemId'] as String?,
+    );
+  }
 }

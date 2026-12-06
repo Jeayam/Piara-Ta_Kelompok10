@@ -34,7 +34,7 @@ abstract class ExpeditionRepository implements Listenable {
   Future<int> completeFinishedExpeditions(int currentHour);
 
   /// Meminta hasil hadiah acak dari ExpeditionService saat tombol Claim ditekan (FR-EKS-05).
-  Future<ExpeditionRewardResult> requestServerReward(String destinationId);
+  Future<ExpeditionRewardResult> requestServerReward(String rewardId);
 
   /// Menghapus pending reward setelah berhasil diklaim dan menambah counter klaim (FR-EKS-05).
   Future<void> removePendingReward(String rewardId);

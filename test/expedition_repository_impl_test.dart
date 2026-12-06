@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,8 +22,7 @@ class FakeStorageService extends StorageService {
       return Future.value(false);
     }
 
-    if (key == StorageService.keyPendingRewards &&
-        shouldFailPendingRewards) {
+    if (key == StorageService.keyPendingRewards && shouldFailPendingRewards) {
       return Future.value(false);
     }
 
@@ -58,9 +56,7 @@ void main() {
 
     repository = ExpeditionRepositoryImpl(
       storageService: storageService,
-      expeditionService: ExpeditionService(
-        failureRate: 0,
-      ),
+      expeditionService: ExpeditionService(failureRate: 0),
     );
   });
 
@@ -69,91 +65,74 @@ void main() {
   });
 
   group('ExpeditionRepositoryImpl', () {
-    test(
-      'berhasil menyimpan ekspedisi ke repository dan storage',
-      () async {
-        await repository.startExpedition(expedition);
+    test('berhasil menyimpan ekspedisi ke repository dan storage', () async {
+      await repository.startExpedition(expedition);
 
-        // Memastikan data masuk ke state repository.
-        expect(repository.runningExpeditions.length, 1);
-        expect(repository.runningExpeditions.first.id, 'expedition-1');
-        expect(repository.runningExpeditions.first.petName, 'Mochi');
+      // Memastikan data masuk ke state repository.
+      expect(repository.runningExpeditions.length, 1);
+      expect(repository.runningExpeditions.first.id, 'expedition-1');
+      expect(repository.runningExpeditions.first.petName, 'Mochi');
 
-        // Memastikan data tersimpan di SharedPreferences.
-        final savedJson = preferences.getString(
-          StorageService.keyRunningExpeditions,
-        );
+      // Memastikan data tersimpan di SharedPreferences.
+      final savedJson = preferences.getString(
+        StorageService.keyRunningExpeditions,
+      );
 
-        expect(savedJson, isNotNull);
+      expect(savedJson, isNotNull);
 
-        final savedData = jsonDecode(savedJson!) as List<dynamic>;
+      final savedData = jsonDecode(savedJson!) as List<dynamic>;
 
-        expect(savedData.length, 1);
-        expect(savedData.first['id'], 'expedition-1');
-        expect(savedData.first['destinationName'], 'Taman Kota');
-      },
-    );
+      expect(savedData.length, 1);
+      expect(savedData.first['id'], 'expedition-1');
+      expect(savedData.first['destinationName'], 'Taman Kota');
+    });
 
-    test(
-      'tidak mengubah state repository jika penyimpanan gagal',
-      () async {
-        storageService.shouldFailRunningExpedition = true;
+    test('tidak mengubah state repository jika penyimpanan gagal', () async {
+      storageService.shouldFailRunningExpedition = true;
 
-        await expectLater(
-          repository.startExpedition(expedition),
-          throwsA(isA<StateError>()),
-        );
+      await expectLater(
+        repository.startExpedition(expedition),
+        throwsA(isA<StateError>()),
+      );
 
-        // State repository harus tetap kosong.
-        expect(repository.runningExpeditions, isEmpty);
+      // State repository harus tetap kosong.
+      expect(repository.runningExpeditions, isEmpty);
 
-        // Data tidak boleh tersimpan di SharedPreferences.
-        final savedJson = preferences.getString(
-          StorageService.keyRunningExpeditions,
-        );
+      // Data tidak boleh tersimpan di SharedPreferences.
+      final savedJson = preferences.getString(
+        StorageService.keyRunningExpeditions,
+      );
 
-        expect(savedJson, isNull);
-      },
-    );
+      expect(savedJson, isNull);
+    });
 
-    test(
-      'memindahkan ekspedisi selesai menjadi pending reward',
-      () async {
-        await repository.startExpedition(expedition);
+    test('memindahkan ekspedisi selesai menjadi pending reward', () async {
+      await repository.startExpedition(expedition);
 
-        final result = await repository.completeFinishedExpeditions(14);
+      final result = await repository.completeFinishedExpeditions(14);
 
-        // Memastikan satu ekspedisi berhasil diselesaikan.
-        expect(result, 1);
+      // Memastikan satu ekspedisi berhasil diselesaikan.
+      expect(result, 1);
 
-        // Ekspedisi tidak lagi berjalan.
-        expect(repository.runningExpeditions, isEmpty);
+      // Ekspedisi tidak lagi berjalan.
+      expect(repository.runningExpeditions, isEmpty);
 
-        // Hadiah masuk ke daftar pending rewards.
-        expect(repository.pendingRewards.length, 1);
-        expect(
-          repository.pendingRewards.first.id,
-          'reward_expedition-1',
-        );
+      // Hadiah masuk ke daftar pending rewards.
+      expect(repository.pendingRewards.length, 1);
+      expect(repository.pendingRewards.first.id, 'reward_expedition-1');
 
-        expect(
-          repository.pendingRewards.first.destinationName,
-          'Taman Kota',
-        );
+      expect(repository.pendingRewards.first.destinationName, 'Taman Kota');
 
-        // Memastikan data hadiah tersimpan.
-        final savedJson = preferences.getString(
-          StorageService.keyPendingRewards,
-        );
+      // Memastikan data hadiah tersimpan.
+      final savedJson = preferences.getString(StorageService.keyPendingRewards);
 
-        expect(savedJson, isNotNull);
+      expect(savedJson, isNotNull);
 
-        final savedData = jsonDecode(savedJson!) as List<dynamic>;
+      final savedData = jsonDecode(savedJson!) as List<dynamic>;
 
-        expect(savedData.length, 1);
-        expect(savedData.first['id'], 'reward_expedition-1');
-      },
-    );
+      expect(savedData.length, 1);
+      expect(savedData.first['id'], 'reward_expedition-1');
+    });
 
     test(
       'memulihkan ekspedisi jika penyimpanan pending reward gagal',
@@ -170,10 +149,7 @@ void main() {
 
         // Ekspedisi harus tetap ada di state repository.
         expect(repository.runningExpeditions.length, 1);
-        expect(
-          repository.runningExpeditions.first.id,
-          'expedition-1',
-        );
+        expect(repository.runningExpeditions.first.id, 'expedition-1');
 
         // Pending reward tidak boleh bertambah.
         expect(repository.pendingRewards, isEmpty);
@@ -185,8 +161,7 @@ void main() {
 
         expect(savedRunningJson, isNotNull);
 
-        final savedRunningData =
-            jsonDecode(savedRunningJson!) as List<dynamic>;
+        final savedRunningData = jsonDecode(savedRunningJson!) as List<dynamic>;
 
         expect(savedRunningData.length, 1);
         expect(savedRunningData.first['id'], 'expedition-1');
@@ -199,5 +174,88 @@ void main() {
         expect(savedPendingJson, isNull);
       },
     );
+
+    test('menggunakan hasil hadiah yang sudah tersimpan', () async {
+      await repository.startExpedition(expedition);
+      await repository.completeFinishedExpeditions(14);
+
+      final firstResult = await repository.requestServerReward(
+        'reward_expedition-1',
+      );
+
+      final savedJson = preferences.getString(StorageService.keyPendingRewards);
+
+      expect(savedJson, isNotNull);
+
+      final savedData = jsonDecode(savedJson!) as List<dynamic>;
+      final savedResult =
+          savedData.first['rewardResult'] as Map<String, dynamic>;
+
+      expect(savedResult['coins'], firstResult.coins);
+      expect(savedResult['bonusItemId'], firstResult.bonusItemId);
+
+      final secondResult = await repository.requestServerReward(
+        'reward_expedition-1',
+      );
+
+      expect(secondResult.coins, firstResult.coins);
+      expect(secondResult.bonusItemId, firstResult.bonusItemId);
+    });
+
+    test('memulihkan hasil hadiah setelah repository dimuat ulang', () async {
+      await repository.startExpedition(expedition);
+      await repository.completeFinishedExpeditions(14);
+
+      final firstResult = await repository.requestServerReward(
+        'reward_expedition-1',
+      );
+
+      repository.dispose();
+
+      repository = ExpeditionRepositoryImpl(
+        storageService: storageService,
+        expeditionService: ExpeditionService(failureRate: 0),
+      );
+
+      await repository.load();
+
+      expect(repository.pendingRewards.length, 1);
+      expect(
+        repository.pendingRewards.first.rewardResult?.coins,
+        firstResult.coins,
+      );
+      expect(
+        repository.pendingRewards.first.rewardResult?.bonusItemId,
+        firstResult.bonusItemId,
+      );
+
+      final restoredResult = await repository.requestServerReward(
+        'reward_expedition-1',
+      );
+
+      expect(restoredResult.coins, firstResult.coins);
+      expect(restoredResult.bonusItemId, firstResult.bonusItemId);
+    });
+
+    test('tidak mengubah state jika penyimpanan hasil hadiah gagal', () async {
+      await repository.startExpedition(expedition);
+      await repository.completeFinishedExpeditions(14);
+
+      storageService.shouldFailPendingRewards = true;
+
+      await expectLater(
+        repository.requestServerReward('reward_expedition-1'),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(repository.pendingRewards.first.rewardResult, isNull);
+
+      final savedJson = preferences.getString(StorageService.keyPendingRewards);
+
+      expect(savedJson, isNotNull);
+
+      final savedData = jsonDecode(savedJson!) as List<dynamic>;
+      expect(savedData.first['rewardResult'], isNull);
+    });
   });
 }
