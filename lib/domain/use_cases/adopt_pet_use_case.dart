@@ -1,1 +1,119 @@
+import '../constants/game_rules.dart';
+import '../models/achievement.dart';
+import '../models/pet.dart';
+import '../repositories/game_clock_repository.dart';
+import '../repositories/pet_repository.dart';
+import '../repositories/wallet_repository.dart';
+import 'achievement_tracker.dart';
 
+class AdoptPetResult {
+  final bool isSuccess;
+  final String? errorMessage;
+  final Pet? pet;
+  final List<Achievement> unlockedAchievements;
+
+  const AdoptPetResult({
+    this.isSuccess = true,
+    this.errorMessage,
+    this.pet,
+    this.unlockedAchievements = const [],
+  });
+
+  const AdoptPetResult.fail(this.errorMessage)
+      : isSuccess = false,
+        pet = null,
+        unlockedAchievements = const [];
+}
+
+class AdoptPetUseCase {
+  final PetRepository petRepo;
+  final WalletRepository walletRepo;
+  final GameClockRepository clockRepo;
+  final AchievementTracker achievementTracker;
+  final String Function() idGenerator;
+
+  AdoptPetUseCase({
+    required this.petRepo,
+    required this.walletRepo,
+    required this.clockRepo,
+    required this.achievementTracker,
+    String Function()? idGenerator,
+  }) : idGenerator =
+           idGenerator ?? (() => 'pet_${DateTime.now().microsecondsSinceEpoch}');
+
+  Future<AdoptPetResult> execute({
+    required String name,
+    PetSpecies species = PetSpecies.cat,
+  }) async {
+    final trimmedName = name.trim();
+    if (trimmedName.length < GameRules.minPetNameLength ||
+        trimmedName.length > GameRules.maxPetNameLength) {
+      return const AdoptPetResult.fail('Nama peliharaan harus 1-12 karakter');
+    }
+    if (petRepo.isNameTaken(trimmedName)) {
+      return const AdoptPetResult.fail('Nama peliharaan sudah digunakan');
+    }
+
+    // FR-PET-08: Jika belum ada / tidak ada pet tersisa, adopsi gratis tanpa syarat.
+    final isFreeAdoption = petRepo.pets.isEmpty;
+
+    if (!isFreeAdoption) {
+      if (petRepo.pets.length >= GameRules.maxPets) {
+        return const AdoptPetResult.fail('Maksimal 3 peliharaan');
+      }
+      final hasTeenOrAdult = petRepo.pets.any(
+        (p) => p.stage == PetStage.remaja || p.stage == PetStage.dewasa,
+      );
+      if (!hasTeenOrAdult) {
+        return const AdoptPetResult.fail('Butuh peliharaan Remaja');
+      }
+      if (!walletRepo.canAfford(GameRules.adoptCostCoins)) {
+        return const AdoptPetResult.fail('Koin tidak cukup');
+      }
+    }
+
+    final hour = clockRepo.currentHour;
+    final newPet = Pet(
+      id: idGenerator(),
+      name: trimmedName,
+      species: species,
+      hunger: GameRules.initialHunger,
+      happiness: GameRules.initialHappiness,
+      energy: GameRules.initialEnergy,
+      age: GameRules.initialAge,
+      cp: GameRules.initialCarePoints,
+    );
+
+    await petRepo.addPet(newPet);
+
+    if (!isFreeAdoption) {
+      await walletRepo.addTransaction(
+        hour: hour,
+        amount: -GameRules.adoptCostCoins,
+        description: 'Adopsi $trimmedName',
+      );
+    }
+
+    final unlocked = <Achievement>[];
+    if (petRepo.pets.length >= GameRules.achievementKeluargaBesarTarget) {
+      final a = await achievementTracker.unlockAchievement(
+        id: AchievementId.keluargaBesar,
+        currentHour: hour,
+      );
+      if (a != null) {
+        unlocked.add(a);
+      }
+    }
+    if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
+      final a = await achievementTracker.unlockAchievement(
+        id: AchievementId.juragan,
+        currentHour: hour,
+      );
+      if (a != null) {
+        unlocked.add(a);
+      }
+    }
+
+    return AdoptPetResult(pet: newPet, unlockedAchievements: unlocked);
+  }
+}
