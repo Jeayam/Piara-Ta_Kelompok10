@@ -142,3 +142,66 @@ Memisahkan waktu evaluasi TW-11 (per reload katalog) dari TW-08 (dinamis per jam
 - **Biaya:** Pemanggil harga beli aktual (`ShopViewModel` dan `BuyItemUseCase`) wajib meneruskan `currentHour` dari `GameClockRepository` ke `effectivePrice(currentHour)`.
 - **Lebih mudah:** Efek TW-08 dan TW-11 terpisah bersih, harga tampilan dan pemotongan saldo selalu sinkron dengan jam aktif, serta hasil pembulatan ke bawah akurat.
 - **Lebih sulit:** Penambahan *twist* harga baru yang bergantung pada kondisi di luar jam game memerlukan perluasan parameter pada `effectivePrice`.
+ 
+## ADR-8: Saldo Koin Dihitung dari Riwayat Transaksi (Persist Daftar, Cache Saldo di Memori)
+Author: Mario Ekadharma P. Ladjo
+ 
+**Context:**
+`FR-TKO-06` mewajibkan saldo selalu sama dengan `100 + jumlah seluruh transaksi`, dan kelompok harus memilih apakah saldo disimpan atau dihitung dari riwayat. Data ini dimiliki `WalletRepository` (`NFR-ARS-07`), harus pulih setelah aplikasi ditutup (`NFR-DAT-01`), dan tidak boleh negatif (`FR-TKO-07`). `StorageService` sudah menyediakan `keyWalletBalance` dan `keyWalletTransactions`.
+ 
+**Decision:**
+`WalletRepositoryImpl` hanya menyimpan daftar `CoinTransaction` ke `keyWalletTransactions` dalam satu operasi tulis. Saldo dihitung `GameRules.initialCoins + sum(amount)` saat `load()`, lalu di-cache di field memori dan diperbarui setiap `addTransaction()`. `keyWalletBalance` tidak dipakai. Transaksi yang membuat saldo negatif ditolak dengan `StateError` sebagai pengaman terakhir; `use case` mengecek `canAfford()` lebih dulu.
+ 
+**Rationale:**
+Mengacu pada *Single Source of Truth* (Orlova et al., *Flutter Design Patterns and Best Practices*, Bab 6) dan *Official Flutter Architecture Guide* (satu pemilik data per jenis data), riwayat transaksi adalah satu-satunya sumber kebenaran. Saldo adalah turunan, sehingga `FR-TKO-06` dan TC-23 terpenuhi secara konstruksi dan tidak mungkin terjadi selisih akibat dua penulisan yang tidak atomik.
+ 
+**Rejected alternative:**
+1. **Menyimpan saldo dan riwayat sebagai dua key terpisah:** Ditolak karena dua operasi `setString` tidak atomik; jika satu gagal, saldo dan riwayat tidak lagi konsisten.
+2. **Menghitung ulang `sum` pada setiap pembacaan `balance`:** Ditolak karena getter ini dipanggil pada setiap rebuild UI dan O(n) pada riwayat yang terus bertambah, padahal cache memori sudah cukup.
+ 
+**Consequences:**
+- **Biaya:** `keyWalletBalance` di `StorageService` tidak terpakai. Data transaksi yang rusak membuat `load()` kembali ke kondisi awal S0 (100 koin, riwayat kosong) agar aplikasi tetap bisa dibuka.
+- **Lebih mudah:** Invarian `FR-TKO-06` dapat diuji langsung (`balance == 100 + sum`), dan hanya ada satu titik tulis untuk koin.
+- **Lebih sulit:** Riwayat tidak boleh dihapus atau dipangkas, karena saldo bergantung pada seluruh transaksi.
+ 
+## ADR-9: Alur Pembelian Terkunci, Harga Dikunci Saat Tap, dan Urutan Tulis "Bayar Dulu"
+Author: Mario Ekadharma P. Ladjo
+ 
+**Context:**
+`FR-TKO-03` menetapkan urutan cek (Bola, koin, tas, server) dan bahwa penolakan (1) sampai (3) tidak menghubungi server. `FR-TKO-08` dan TC-26 melarang satu pembelian terkirim dua kali walau tombol Buy ditekan berulang saat server lambat (1 detik). TW-08 dan TW-11 mensyaratkan harga yang dibayar sama dengan harga yang tampil saat Buy ditekan (`NFR-UX-01`, `NFR-ARS-09`).
+ 
+**Decision:**
+`BuyItemUseCase.execute()` memakai flag `_isProcessing`. Permintaan kedua yang masuk saat flag aktif langsung mengembalikan `BuyItemResult.fail(null)` (`isIgnored == true`, tanpa pesan SnackBar). `ShopViewModel` tetap menonaktifkan tombol Buy selama proses berjalan. Harga total dihitung satu kali di awal sebagai `item.effectivePrice(clockRepo.currentHour) * quantity` dan dipakai sampai selesai. Setelah `purchaseItem()` berhasil, saldo dan kapasitas tas dicek ulang, lalu urutan tulis adalah `WalletRepository.addTransaction()` kemudian `InventoryRepository.addItem()`. Exception dari service diubah menjadi `BuyItemResult.fail('Toko sedang sibuk, coba lagi')` di `use case`, bukan dilempar ke View. `SellItemUseCase` memakai pola yang sama dengan urutan `removeItem()` lalu `addTransaction()`.
+ 
+**Rationale:**
+Mengacu pada *Command pattern* di *Official Flutter Architecture Guide* (perintah yang sedang berjalan tidak dijalankan ulang) dan prinsip *Separation of Concerns* (aturan bisnis di `use case`, bukan di `View`), penjagaan di `use case` tetap melindungi `FR-TKO-08` walau tombol tidak dinonaktifkan (misalnya pada pemanggilan langsung saat sidang). Mengunci harga di awal menjaga TW-08 dan TW-11 ("harga dibayar = harga tampil") walau jam maju selama menunggu server. Urutan "bayar dulu" memastikan kegagalan penyimpanan di tengah jalan merugikan pemain paling banyak satu transaksi, bukan memberi barang atau koin gratis.
+ 
+**Rejected alternative:**
+1. **Hanya menonaktifkan tombol di `ViewModel`:** Ditolak karena tidak melindungi pemanggilan langsung ke `use case`, dan state tombol baru berubah setelah frame berikutnya.
+2. **Menyimpan `quantity` dan `itemId` terakhir sebagai kunci idempoten:** Ditolak karena pemain sah membeli item yang sama dua kali berturut-turut (setelah pembelian pertama selesai), sehingga kunci itu terlalu rumit untuk kebutuhan ini.
+ 
+**Consequences:**
+- **Biaya:** Dua `use case` memegang state kecil (`_isProcessing`), sehingga instance harus tunggal (`NFR-ARS-04`). Ada pengecekan ulang saldo dan tas setelah `await`.
+- **Lebih mudah:** TC-12, TC-13, dan TC-26 dapat diuji tanpa UI, dan `ViewModel` cukup memetakan `BuyItemResult` ke SnackBar.
+- **Lebih sulit:** Jika `addItem()` gagal setelah `addTransaction()` berhasil, koin sudah terpotong tanpa barang (pemain diberi pesan "Gagal menyimpan pembelian, coba lagi"). Transaksi ini tidak atomik karena `RepositoryImpl` tidak boleh saling memanggil (`NFR-ARS-05`).
+ 
+## ADR-10: Fluktuasi Harga TW-11 di ShopRepositoryImpl dengan Random Terinjeksi
+Author: Mario Ekadharma P. Ladjo
+ 
+**Context:**
+TW-11 (*Floating Prices*) mengharuskan harga berubah acak ±10% (dibulatkan) setiap katalog dimuat. `ShopService` tidak boleh dimodifikasi (`Section 2.3`) dan `Random`-nya privat. Pengujian wajib repeatable (`NFR-TST-02`). Harga jual dan kompensasi tas penuh tetap memakai harga dasar (`FR-TKO-04`, ADR-7).
+ 
+**Decision:**
+`ShopRepositoryImpl` menerima `Random? random` lewat konstruktor, terpisah dari `Random` milik `ShopService`. Pada setiap `fetchCatalog()`, `catalogPrice = (basePrice * factor).round()` dengan `factor = floatingPriceMinFactor + random.nextDouble() * (floatingPriceMaxFactor - floatingPriceMinFactor)`. `basePrice` diambil dari `'price'` milik service, dan `hungerDelta` dibentuk dengan menegasikan `'hunger'` milik service. Katalog tidak disimpan ke storage, sehingga setiap pemuatan ulang (termasuk Retry) mengacak harga lagi. Repository tidak menghitung diskon TW-08.
+ 
+**Rationale:**
+Mengacu pada *Dependency Injection* via konstruktor (*Official Flutter Architecture Guide*) dan *Anti-Corruption Layer* (*DDD*, sama dengan ADR-6), `Random` yang disuntikkan membuat hasil acak dapat diulang dengan `Random(42)`, dan pemetaan data mentah service dikurung di repository. Mengisolasi TW-11 di repository dan TW-08 di `ShopItem.effectivePrice` mempertahankan pemisahan dua twist yang ditetapkan ADR-7.
+ 
+**Rejected alternative:**
+1. **Memakai `Random()` langsung di dalam repository:** Ditolak karena hasil tidak repeatable sehingga sulit diuji dan diperiksa saat sidang.
+2. **Mengacak harga di `ShopViewModel`:** Ditolak karena melanggar `NFR-ARS-01` dan `NFR-ARS-10` (aturan harga tersebar di layer UI), dan harga menjadi berbeda antar layar.
+ 
+**Consequences:**
+- **Biaya:** Ada dua sumber acak (service dan repository) yang keduanya perlu diberi seed pada pengujian.
+- **Lebih mudah:** Uji rentang ±10% dan uji seed-sama-hasil-sama tanpa jaringan.
+- **Lebih sulit:** Katalog kosong sampai tab Shop pertama kali dibuka atau katalog gagal dimuat, sehingga kode lain yang memanggil `getCatalogItem()` harus siap menerima `null`.
