@@ -1,121 +1,193 @@
-import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'dependencies.dart';
+
+import 'ui/onboarding/onboarding_screen.dart';
+import 'ui/shop/shop_screen.dart';
+import 'ui/pets/pet_screen.dart';
+import 'ui/wallet/wallet_screen.dart';
+
+import 'ui/expeditions/expedition_view_model.dart';
+import 'ui/achievements/achievement_view_model.dart';
+import 'ui/shared/navigation/main_shell_screen.dart';
+import 'ui/shared/theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final dependencies = await AppDependencies.create();
+
+  runApp(
+    PiaraKuApp(dependencies: dependencies),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class PiaraKuApp extends StatelessWidget {
+  const PiaraKuApp({
+    super.key,
+    required this.dependencies,
+  });
 
-  // This widget is the root of your application.
+  final AppDependencies dependencies;
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    return MultiProvider(
+      providers: dependencies.providers,
+      child: MaterialApp(
+        title: 'PiaraKu',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        home: const PiaraKuRoot(),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
+// Determines whether the user should see onboarding or the main application.
+class PiaraKuRoot extends StatelessWidget {
+  const PiaraKuRoot({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+    final dependencies = context.watch<AppDependencies>();
+
+    final isGameStarted =
+        dependencies.clockRepository.isGameStarted;
+
+    if (!isGameStarted) {
+      return OnboardingScreen(
+        viewModel: dependencies.onboardingViewModel,
+      );
+    }
+
+    return const PiaraKuHome();
+  }
+}
+
+// Main application navigation.
+class PiaraKuHome extends StatelessWidget {
+  const PiaraKuHome({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final dependencies = context.read<AppDependencies>();
+
+    final shellViewModel = dependencies.mainShellViewModel;
+
+    return MainShellScreen(
+      shellListenable: shellViewModel,
+
+      getCoinBalance: () => shellViewModel.coinBalance,
+      getCurrentHour: () => shellViewModel.currentHour,
+      getActiveBanner: () => shellViewModel.activeBanner,
+
+      onDismissBanner: shellViewModel.dismissBanner,
+      onSkipHour: shellViewModel.skipOneHour,
+
+      onOpenWallet: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => WalletScreen(
+              viewModel: dependencies.walletViewModel,
             ),
-          ],
-        ),
+          ),
+        );
+      },
+
+      petsTab: PetsScreen(
+        viewModel: dependencies.petsViewModel,
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+
+      shopTab: ShopScreen(
+        viewModel: dependencies.shopViewModel,
+      ),
+
+      expeditionsTab: const ExpeditionsPlaceholder(),
+
+      achievementsTab: const AchievementsPlaceholder(),
+
+      viewModel: shellViewModel,
+    );
+  }
+}
+
+// Temporary screen until ExpeditionScreen is implemented.
+class ExpeditionsPlaceholder extends StatelessWidget {
+  const ExpeditionsPlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<ExpeditionViewModel>();
+
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.explore_outlined,
+            size: 48,
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Expeditions',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '${viewModel.destinations.length} destinations available',
+          ),
+          Text(
+            '${viewModel.runningExpeditions.length} active expeditions',
+          ),
+          Text(
+            '${viewModel.pendingRewards.length} pending rewards',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Temporary screen until AchievementScreen is implemented.
+class AchievementsPlaceholder extends StatelessWidget {
+  const AchievementsPlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<AchievementViewModel>();
+
+    final achievements = viewModel.achievements;
+
+    final unlockedCount = achievements
+        .where((achievement) => achievement.isUnlocked)
+        .length;
+
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.emoji_events_outlined,
+            size: 48,
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Achievements',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            '$unlockedCount / ${achievements.length} achievements unlocked',
+          ),
+        ],
       ),
     );
   }

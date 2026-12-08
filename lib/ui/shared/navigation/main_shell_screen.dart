@@ -39,8 +39,6 @@ class MainShellScreen extends StatefulWidget {
 }
 
 class _MainShellScreenState extends State<MainShellScreen> {
-  int _selectedIndex = 0;
-
   static const _tabMeta = [
     (title: 'Pets', icon: Icons.pets),
     (title: 'Shop', icon: Icons.storefront),
@@ -60,7 +58,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return ListenableBuilder(
       listenable: widget.shellListenable,
       builder: (context, _) {
-        final meta = _tabMeta[_selectedIndex];
+        final selectedIndex = (widget.shellListenable as MainShellViewModel).selectedIndex;
+        final meta = _tabMeta[selectedIndex];
         final banner = widget.getActiveBanner();
 
         return Scaffold(
@@ -74,7 +73,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           ),
           body: Stack(
             children: [
-              IndexedStack(index: _selectedIndex, children: pages),
+              IndexedStack(index: selectedIndex, children: pages),
               if (banner != null)
                 Positioned(
                   top: 4,
@@ -88,10 +87,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
             ],
           ),
           bottomNavigationBar: GlobalBottomNavBar(
-            selectedIndex: _selectedIndex,
+            selectedIndex: selectedIndex,
             onDestinationSelected: (index) {
-              setState(() => _selectedIndex = index);
-            },
+              (widget.shellListenable as MainShellViewModel)
+                .selectTab(index);
+          },
           ),
         );
       },
