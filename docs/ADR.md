@@ -101,35 +101,39 @@ Mengacu pada prinsip *Encapsulation* dan *Single Responsibility Principle*, sent
 - **Lebih sulit:** Setiap penambahan key baru wajib didaftarkan terlebih dahulu ke `StorageService` dan `allKeys`.
 
 ## ADR-6: Isolasi Service Eksternal dengan Model Domain Bertipe (ExpeditionRewardResult)
+
 Author: Jevlin Misael Chandra
 
 **Context:**
-*Starter service* `ExpeditionService` (tidak boleh dimodifikasi sesuai SRS) mengembalikan hadiah klaim ekspedisi (`FR-EKS-05`) dalam bentuk `Map<String, dynamic>`. Kontrak `ExpeditionRepository` perlu meneruskan hasil tersebut ke `ClaimRewardUseCase` tanpa melanggar isolasi layer domain (`NFR-ARS-02`, `NFR-ARS-06`). Selain itu, hasil hadiah yang bersifat acak perlu dipertahankan agar proses klaim ulang setelah kegagalan atau aplikasi dimuat kembali tidak menghasilkan hadiah yang berbeda.
+
+*Starter service* `ExpeditionService` (tidak boleh dimodifikasi sesuai SRS) mengembalikan hadiah klaim ekspedisi (`FR-EKS-05`) dalam bentuk `Map<String, dynamic>`. Kontrak `ExpeditionRepository` perlu meneruskan hasil tersebut ke `ClaimRewardUseCase` tanpa melanggar isolasi layer domain (`NFR-ARS-02`, `NFR-ARS-06`). Selain itu, hasil hadiah yang bersifat acak perlu dipertahankan agar proses klaim ulang atau pemuatan ulang aplikasi tidak menghasilkan hadiah yang berbeda.
 
 **Decision:**
+
 Membuat model domain `ExpeditionRewardResult` (`coins`, `bonusItemId`, `hasBonusItem`) di `lib/domain/models/expedition_reward_result.dart` sebagai tipe kembalian `ExpeditionRepository.requestServerReward(String rewardId)`.
 
 Seluruh pemetaan dari `Map<String, dynamic>` milik `ExpeditionService` diisolasi di `ExpeditionRepositoryImpl`.
 
-Untuk menjaga konsistensi hasil klaim, hasil hadiah disimpan ke dalam properti `rewardResult` pada model `PendingReward` sebelum dikembalikan kepada pemanggil. Jika hasil hadiah sudah tersedia, repository menggunakan hasil yang tersimpan tanpa meminta hadiah acak baru dari `ExpeditionService`. Data tersebut juga diserialisasi ke SharedPreferences sehingga dapat dipulihkan setelah aplikasi dimuat kembali.
+Untuk menjaga konsistensi hasil hadiah, hasil klaim disimpan ke properti `rewardResult` pada model `PendingReward` sebelum dikembalikan kepada pemanggil. Jika hasil hadiah sudah tersedia, repository menggunakan hasil yang tersimpan tanpa meminta hadiah acak baru dari `ExpeditionService`. Data tersebut juga diserialisasi ke SharedPreferences sehingga dapat dipulihkan setelah aplikasi dimuat kembali.
 
 **Rationale:**
-Mengacu pada pola *Anti-Corruption Layer* (*DDD*) dan *Compile-Time Type Safety*, pemetaan di repository melindungi `ClaimRewardUseCase` dari ketergantungan nama key JSON mentah milik `ExpeditionService` dan mencegah kesalahan key saat runtime.
+
+Mengacu pada pola *Anti-Corruption Layer* (*DDD*) dan *Compile-Time Type Safety*, pemetaan di repository melindungi `ClaimRewardUseCase` dari ketergantungan terhadap nama key JSON mentah milik `ExpeditionService` dan mencegah kesalahan key saat runtime.
 
 Penyimpanan hasil hadiah pada `PendingReward` memastikan hasil acak tetap konsisten ketika proses klaim dicoba kembali atau aplikasi mengalami restart. Pemisahan ini juga mempertahankan tanggung jawab setiap layer: service menghasilkan hadiah, repository memetakan dan menyimpan hasil, sedangkan use case mengatur proses klaim.
 
 **Rejected alternative:**
+
 1. **Mengembalikan `Future<Map<String, dynamic>>` di kontrak repository:** Ditolak karena membocorkan struktur data mentah ke layer domain dan menghilangkan pengecekan tipe oleh compiler.
 2. **Memodifikasi `ExpeditionService` langsung:** Ditolak karena melanggar batasan SRS terhadap file service bawaan.
 3. **Menghasilkan ulang hadiah setiap kali klaim dicoba:** Ditolak karena dapat menghasilkan nilai hadiah berbeda ketika proses klaim diulang setelah kegagalan atau aplikasi dimuat kembali.
 
 **Consequences:**
+
 - **Biaya:** Menambah model domain `ExpeditionRewardResult`, properti `rewardResult` pada `PendingReward`, serta logika pemetaan dan persistensi hasil hadiah di `ExpeditionRepositoryImpl`.
 - **Lebih mudah:** `ClaimRewardUseCase` tetap bersih, *type-safe*, dan mudah diuji menggunakan *fake repository*. Hasil hadiah juga konsisten ketika klaim dicoba kembali atau aplikasi dimuat ulang.
 - **Lebih sulit:** Perubahan struktur respons `ExpeditionService` mengharuskan pembaruan kode pemetaan di `ExpeditionRepositoryImpl`.
 - **Batasan:** Persistensi hasil hadiah belum menjamin seluruh proses pemberian koin dan item bersifat atomik atau idempotent. Kegagalan setelah pemberian koin atau item tetapi sebelum pending reward dihapus masih berpotensi menyebabkan efek samping duplikat ketika klaim diulang. Penanganan tersebut memerlukan koordinasi lebih lanjut dengan kontrak Wallet dan Inventory.
-
-
 ## ADR-7: Strategi Harga 3 Lapis pada ShopItem untuk Twist TW-08 dan TW-11
 Author: Jonathan Adriel Livanno
 
