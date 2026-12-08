@@ -71,7 +71,7 @@ class TestShopRepository extends ChangeNotifier implements ShopRepository {
   }
 
   @override
-  Future<List<ShopItem>> fetchCatalog() async {
+  Future<List<ShopItem>> fetchCatalog({required int currentHour}) async {
     fetchCalls++;
     if (fetchGate != null) await fetchGate!.future;
     if (failFetch) throw Exception('shop_unavailable');

@@ -16,7 +16,7 @@ void main() {
 
   test('fetchCatalog memetakan 5 item, hunger menjadi nilai negatif', () async {
     final repo = createRepo();
-    final items = await repo.fetchCatalog();
+    final items = await repo.fetchCatalog(currentHour: 47);
 
     expect(items.length, 5);
     expect(repo.getCatalogItem('biskuit')!.hungerDelta, -15);
@@ -28,7 +28,7 @@ void main() {
 
   test('basePrice dari service sama dengan konstanta GameRules (ADR-2)', () async {
     final repo = createRepo();
-    await repo.fetchCatalog();
+    await repo.fetchCatalog(currentHour: 47);
 
     expect(repo.getCatalogItem('biskuit')!.basePrice, GameRules.biskuitBasePrice);
     expect(repo.getCatalogItem('ikan')!.basePrice, GameRules.ikanBasePrice);
@@ -42,7 +42,7 @@ void main() {
     final seen = <String, Set<int>>{};
 
     for (var i = 0; i < 6; i++) {
-      for (final item in await repo.fetchCatalog()) {
+      for (final item in await repo.fetchCatalog(currentHour: 47)) {
         final min = (item.basePrice * GameRules.floatingPriceMinFactor).round();
         final max = (item.basePrice * GameRules.floatingPriceMaxFactor).round();
         expect(item.catalogPrice, inInclusiveRange(min, max));
@@ -54,8 +54,8 @@ void main() {
   });
 
   test('TW-11: seed sama menghasilkan harga yang sama (repeatable)', () async {
-    final a = await createRepo(seed: 7).fetchCatalog();
-    final b = await createRepo(seed: 7).fetchCatalog();
+    final a = await createRepo(seed: 7).fetchCatalog(currentHour: 47);
+    final b = await createRepo(seed: 7).fetchCatalog(currentHour: 47);
 
     expect(a.map((e) => e.catalogPrice).toList(),
         b.map((e) => e.catalogPrice).toList());
@@ -63,7 +63,7 @@ void main() {
 
   test('TW-08 tidak dihitung di repository: effectivePrice dinamis per jam', () async {
     final repo = createRepo();
-    await repo.fetchCatalog();
+    await repo.fetchCatalog(currentHour: 47);
     final item = repo.getCatalogItem('ikan')!;
 
     expect(item.effectivePrice(47), item.catalogPrice);
@@ -73,7 +73,7 @@ void main() {
   test('service gagal: exception diteruskan dan katalog lama tidak berubah', () async {
     final repo = createRepo(failureRate: 1.0);
 
-    await expectLater(repo.fetchCatalog(), throwsException);
+    await expectLater(repo.fetchCatalog(currentHour: 47), throwsException);
     await expectLater(
       repo.purchaseItem(itemId: 'biskuit', quantity: 1),
       throwsException,

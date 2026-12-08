@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:vp_piaraku_kelompok_10/ui/shared/navigation/main_shell_view_model.dart';
 
 import '../../../../domain/models/achievement.dart';
 import '../widgets/achievement_banner.dart';
@@ -12,14 +13,6 @@ class MainShellScreen extends StatefulWidget {
   final Achievement? Function() getActiveBanner;
   final VoidCallback onDismissBanner;
   final VoidCallback onSkipHour;
-import '../widgets/achievement_banner.dart';
-import '../widgets/app_snackbar.dart';
-import '../widgets/global_app_bar.dart';
-import '../widgets/global_bottom_nav_bar.dart';
-import 'main_shell_view_model.dart';
-
-class MainShellScreen extends StatefulWidget {
-  final MainShellViewModel viewModel;
   final VoidCallback onOpenWallet;
   final Widget petsTab;
   final Widget shopTab;
@@ -34,12 +27,11 @@ class MainShellScreen extends StatefulWidget {
     required this.getActiveBanner,
     required this.onDismissBanner,
     required this.onSkipHour,
-    required this.viewModel,
     required this.onOpenWallet,
     required this.petsTab,
     required this.shopTab,
     required this.expeditionsTab,
-    required this.achievementsTab,
+    required this.achievementsTab, required MainShellViewModel viewModel,
   });
 
   @override
@@ -58,49 +50,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   @override
   Widget build(BuildContext context) {
-  static const _tabMeta = [
-    (title: 'Peliharaan', icon: Icons.pets),
-    (title: 'Toko', icon: Icons.storefront),
-    (title: 'Ekspedisi', icon: Icons.explore),
-    (title: 'Pencapaian', icon: Icons.emoji_events),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    widget.viewModel.addListener(_onViewModelChanged);
-  }
-
-  @override
-  void didUpdateWidget(covariant MainShellScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.viewModel != widget.viewModel) {
-      oldWidget.viewModel.removeListener(_onViewModelChanged);
-      widget.viewModel.addListener(_onViewModelChanged);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.viewModel.removeListener(_onViewModelChanged);
-    super.dispose();
-  }
-
-  void _onViewModelChanged() {
-    final msg = widget.viewModel.feedbackMessage;
-    if (msg != null && mounted) {
-      AppSnackbar.show(
-        context,
-        message: msg,
-        isError: widget.viewModel.isFeedbackError,
-      );
-      widget.viewModel.clearFeedback();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final vm = widget.viewModel;
     final pages = [
       widget.petsTab,
       widget.shopTab,
@@ -113,10 +62,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
       builder: (context, _) {
         final meta = _tabMeta[_selectedIndex];
         final banner = widget.getActiveBanner();
-      listenable: vm,
-      builder: (context, _) {
-        final meta = _tabMeta[vm.selectedIndex];
-        final banner = vm.activeBanner;
 
         return Scaffold(
           appBar: GlobalAppBar(
@@ -130,14 +75,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
           body: Stack(
             children: [
               IndexedStack(index: _selectedIndex, children: pages),
-            coinBalance: vm.coinBalance,
-            currentHour: vm.currentHour,
-            onCoinTap: widget.onOpenWallet,
-            onSkipHourTap: vm.skipOneHour,
-          ),
-          body: Stack(
-            children: [
-              IndexedStack(index: vm.selectedIndex, children: pages),
               if (banner != null)
                 Positioned(
                   top: 4,
@@ -146,7 +83,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   child: AchievementBanner(
                     achievement: banner,
                     onDismiss: widget.onDismissBanner,
-                    onDismiss: vm.dismissBanner,
                   ),
                 ),
             ],
@@ -156,14 +92,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
             onDestinationSelected: (index) {
               setState(() => _selectedIndex = index);
             },
-          ),
-        );
-      },
-    );
-  }
-}
-            selectedIndex: vm.selectedIndex,
-            onDestinationSelected: vm.selectTab,
           ),
         );
       },

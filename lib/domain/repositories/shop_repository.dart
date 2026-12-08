@@ -13,7 +13,7 @@ abstract class ShopRepository implements Listenable {
 
   /// Memuat katalog dari ShopService dan menerapkan fluktuasi harga TW-11
   /// (FR-TKO-01). Melempar exception jika service gagal.
-  Future<List<ShopItem>> fetchCatalog();
+  Future<List<ShopItem>> fetchCatalog({required int currentHour});
 
   /// Mengirim permintaan pembelian ke ShopService (FR-TKO-03).
   /// Melempar exception jika service gagal.

@@ -34,7 +34,7 @@ class ShopRepositoryImpl extends ChangeNotifier implements ShopRepository {
   }
 
   @override
-  Future<List<ShopItem>> fetchCatalog() async {
+  Future<List<ShopItem>> fetchCatalog({required int currentHour}) async {
     final raw = await _service.fetchCatalog(); // boleh melempar exception
     final items = raw.map(_toShopItem).toList();
     _catalog = items;

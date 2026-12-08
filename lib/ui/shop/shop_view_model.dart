@@ -54,7 +54,7 @@ class ShopViewModel extends ChangeNotifier {
     _catalogError = null;
     notifyListeners();
     try {
-      await _shopRepo.fetchCatalog();
+      await _shopRepo.fetchCatalog(currentHour: _clockRepo.currentHour);
     } catch (_) {
       _catalogError = 'Toko tidak bisa dibuka, coba lagi';
     } finally {
