@@ -20,9 +20,9 @@ class AdoptPetResult {
   });
 
   const AdoptPetResult.fail(this.errorMessage)
-      : isSuccess = false,
-        pet = null,
-        unlockedAchievements = const [];
+    : isSuccess = false,
+      pet = null,
+      unlockedAchievements = const [];
 }
 
 class AdoptPetUseCase {
@@ -39,7 +39,8 @@ class AdoptPetUseCase {
     required this.achievementTracker,
     String Function()? idGenerator,
   }) : idGenerator =
-           idGenerator ?? (() => 'pet_${DateTime.now().microsecondsSinceEpoch}');
+           idGenerator ??
+           (() => 'pet_${DateTime.now().microsecondsSinceEpoch}');
 
   Future<AdoptPetResult> execute({
     required String name,

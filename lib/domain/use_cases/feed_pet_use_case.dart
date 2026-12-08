@@ -23,9 +23,9 @@ class FeedPetResult {
   });
 
   const FeedPetResult.fail(this.errorMessage)
-      : isSuccess = false,
-        updatedPet = null,
-        unlockedAchievements = const [];
+    : isSuccess = false,
+      updatedPet = null,
+      unlockedAchievements = const [];
 }
 
 class FeedPetUseCase {
@@ -137,9 +137,8 @@ class FeedPetUseCase {
       }
     }
 
-    if (item.type == ItemType.food) {
-      await unlock(AchievementId.sahabatPertama);
-    }
+    await unlock(AchievementId.sahabatPertama);
+
     if (item.type == ItemType.medicine &&
         wasSick &&
         updated.status != PetStatus.sakit) {
@@ -152,9 +151,6 @@ class FeedPetUseCase {
       await unlock(AchievementId.juragan);
     }
 
-    return FeedPetResult(
-      updatedPet: updated,
-      unlockedAchievements: unlocked,
-    );
+    return FeedPetResult(updatedPet: updated, unlockedAchievements: unlocked);
   }
 }

@@ -32,7 +32,10 @@ class GameClockRepositoryImpl extends ChangeNotifier
 
   @override
   Future<void> startGame() async {
-    final saved = await _storage.setBool(StorageService.keyIsGameStarted, true);
+    final saved = await _storage.setBool(
+      StorageService.keyIsGameStarted,
+      true,
+    );
     if (!saved) {
       throw StateError(
         'Gagal menyimpan status mulai permainan ke penyimpanan lokal.',
@@ -57,4 +60,4 @@ class GameClockRepositoryImpl extends ChangeNotifier
     _currentHour = nextHour;
     notifyListeners();
   }
-}
+} 

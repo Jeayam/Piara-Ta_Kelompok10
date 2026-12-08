@@ -29,13 +29,13 @@ class AdvanceTimeResult {
   });
 
   const AdvanceTimeResult.fail(this.errorMessage)
-      : isSuccess = false,
-        newHour = 0,
-        hoursAdvanced = 0,
-        completedExpeditionsCount = 0,
-        dailyAllowanceCoins = 0,
-        runawayPets = const [],
-        unlockedAchievements = const [];
+    : isSuccess = false,
+      newHour = 0,
+      hoursAdvanced = 0,
+      completedExpeditionsCount = 0,
+      dailyAllowanceCoins = 0,
+      runawayPets = const [],
+      unlockedAchievements = const [];
 }
 
 class AdvanceTimeUseCase {
@@ -92,7 +92,7 @@ class AdvanceTimeUseCase {
 
       final survivingPets = <Pet>[];
 
-      for (final pet in petRepo.pets) {
+      for (final pet in List<Pet>.of(petRepo.pets)) {
         final isSleeping = pet.id == sleepingPetId;
         final isOnExpedition = expeditionRepo.isPetOnExpedition(pet.id);
 
@@ -149,8 +149,8 @@ class AdvanceTimeUseCase {
       }
 
       // (5) Tandai ekspedisi selesai pada jam ini (FR-EKS-04)
-      totalCompletedExpeditions +=
-          await expeditionRepo.completeFinishedExpeditions(hour);
+      totalCompletedExpeditions += await expeditionRepo
+          .completeFinishedExpeditions(hour);
 
       // (6) Evaluasi pencapaian (FR-PCP-02)
       if (survivingPets.any((p) => p.stage == PetStage.dewasa)) {

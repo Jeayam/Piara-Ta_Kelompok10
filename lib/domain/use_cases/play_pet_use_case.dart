@@ -26,11 +26,11 @@ class PlayPetResult {
   });
 
   const PlayPetResult.fail(this.errorMessage)
-      : isSuccess = false,
-        updatedPet = null,
-        coinsEarned = 0,
-        usedBall = false,
-        unlockedAchievements = const [];
+    : isSuccess = false,
+      updatedPet = null,
+      coinsEarned = 0,
+      usedBall = false,
+      unlockedAchievements = const [];
 }
 
 class PlayPetUseCase {
