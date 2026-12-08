@@ -27,22 +27,25 @@ class GlobalBottomNavBar extends StatelessWidget {
           NavigationDestination(
             icon: Icon(Icons.pets_outlined),
             selectedIcon: Icon(Icons.pets),
+            label: 'Pets',
             label: 'Peliharaan',
           ),
           NavigationDestination(
             icon: Icon(Icons.storefront_outlined),
             selectedIcon: Icon(Icons.storefront),
+            label: 'Shop',
             label: 'Toko',
           ),
           NavigationDestination(
             icon: Icon(Icons.explore_outlined),
             selectedIcon: Icon(Icons.explore),
+            label: 'Expeditions',
             label: 'Ekspedisi',
           ),
           NavigationDestination(
             icon: Icon(Icons.emoji_events_outlined),
             selectedIcon: Icon(Icons.emoji_events),
-            label: 'Pencapaian',
+            label: 'Achievements',
           ),
         ],
       ),
