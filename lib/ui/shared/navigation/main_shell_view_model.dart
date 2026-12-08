@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../domain/constants/game_rules.dart';
 import '../../../domain/models/achievement.dart';
 import '../../../domain/repositories/achievement_repository.dart';
 import '../../../domain/repositories/game_clock_repository.dart';
@@ -91,9 +92,14 @@ class MainShellViewModel extends ChangeNotifier {
     if (result.completedExpeditionsCount > 0) {
       parts.add('${result.completedExpeditionsCount} ekspedisi selesai');
     }
+    if (result.enteredMarketDay) {
+      parts.add('Hari Pasar dimulai! Diskon spesial di Toko');
+    }
     if (result.runawayPets.isNotEmpty) {
       final names = result.runawayPets.map((p) => p.name).join(', ');
-      parts.add('$names kabur karena sakit 24 jam!');
+      parts.add(
+        '$names kabur karena sakit${GameRules.runawaySickHours} jam!',
+      );
     }
     return parts.join(' • ');
   }

@@ -3,10 +3,12 @@ import 'package:vp_piaraku_kelompok_10/domain/constants/game_rules.dart';
 import 'package:vp_piaraku_kelompok_10/domain/models/achievement.dart';
 import 'package:vp_piaraku_kelompok_10/domain/models/inventory_item.dart';
 import 'package:vp_piaraku_kelompok_10/domain/models/pet.dart';
+import 'package:vp_piaraku_kelompok_10/domain/models/running_expedition.dart';
 import 'package:vp_piaraku_kelompok_10/domain/use_cases/achievement_tracker.dart';
 import 'package:vp_piaraku_kelompok_10/domain/use_cases/adopt_pet_use_case.dart';
 import 'package:vp_piaraku_kelompok_10/domain/use_cases/advance_time_use_case.dart';
 import 'package:vp_piaraku_kelompok_10/domain/use_cases/feed_pet_use_case.dart';
+import 'package:vp_piaraku_kelompok_10/domain/use_cases/game_action_lock.dart';
 import 'package:vp_piaraku_kelompok_10/domain/use_cases/play_pet_use_case.dart';
 
 import '../../helpers/fake_repositories.dart';
@@ -16,6 +18,7 @@ class _ThrowingPetRepository extends FakePetRepository {
 
   bool throwOnAddPet = false;
   bool throwOnUpdatePet = false;
+  Duration updateDelay = Duration.zero;
 
   @override
   Future<void> addPet(Pet pet) async {
@@ -27,6 +30,9 @@ class _ThrowingPetRepository extends FakePetRepository {
 
   @override
   Future<void> updatePet(Pet updatedPet) async {
+    if (updateDelay > Duration.zero) {
+      await Future<void>.delayed(updateDelay);
+    }
     if (throwOnUpdatePet) {
       throw StateError('Simulasi gagal menyimpan pet');
     }
@@ -81,7 +87,7 @@ class _ThrowingAchievementRepository extends FakeAchievementRepository {
 }
 
 void main() {
-  group('Rollback penyimpanan lintas repository & serialisasi waktu', () {
+  group('Rollback penyimpanan lintas repository & serialisasi aksi', () {
     test(
       'AdoptPetUseCase mengembalikan koin adopsi jika penyimpanan pet baru gagal',
       () async {
@@ -193,12 +199,24 @@ void main() {
     );
 
     test(
-      'AdvanceTimeUseCase memulihkan pet dan uang saku jika penyimpanan jam gagal',
+      'AdvanceTimeUseCase memulihkan pet, uang saku, dan tidak menyelesaikan ekspedisi jika simpan jam gagal',
       () async {
         final petRepo = FakePetRepository(
           initialPets: [makePet(hunger: 20, happiness: 80, energy: 80, age: 23)],
         );
-        final expeditionRepo = FakeExpeditionRepository();
+        final expeditionRepo = FakeExpeditionRepository(
+          runningExpeditions: const [
+            RunningExpedition(
+              id: 'exp_1',
+              petId: 'pet_1',
+              petName: 'Mochi',
+              destinationId: 'taman',
+              destinationName: 'Taman',
+              startHour: 22,
+              endHour: 24,
+            ),
+          ],
+        );
         final walletRepo = FakeWalletRepository(initialBalance: 100);
         final clockRepo = _ThrowingClockRepository(initialHour: 23)
           ..throwOnAdvanceHour = true;
@@ -224,6 +242,8 @@ void main() {
         expect(pet.energy, 80);
         expect(pet.age, 23);
         expect(walletRepo.balance, 100);
+        expect(expeditionRepo.isPetOnExpedition('pet_1'), isTrue);
+        expect(expeditionRepo.pendingRewards, isEmpty);
       },
     );
 
@@ -300,6 +320,61 @@ void main() {
           petRepo.getById('pet_1')!.age,
           GameRules.sleepDurationHours + GameRules.skipDurationHours,
         );
+      },
+    );
+
+    test(
+      'GameActionLock bersama mencegah FeedPetUseCase dan AdvanceTimeUseCase saling menimpa state pet',
+      () async {
+        final sharedLock = GameActionLock();
+        final petRepo = _ThrowingPetRepository(
+          initialPets: [
+            makePet(hunger: 40, happiness: 80, energy: 80, age: 0, cp: 0),
+          ],
+        )..updateDelay = const Duration(milliseconds: 20);
+        final inventoryRepo = FakeInventoryRepository(
+          initialItems: <InventoryItem>[TestItems.biskuit(quantity: 1)],
+        );
+        final expeditionRepo = FakeExpeditionRepository();
+        final walletRepo = FakeWalletRepository();
+        final clockRepo = FakeGameClockRepository(initialHour: 0);
+        final achievementRepo = FakeAchievementRepository();
+        final tracker = AchievementTracker(
+          achievementRepository: achievementRepo,
+          walletRepository: walletRepo,
+        );
+        final feedUseCase = FeedPetUseCase(
+          petRepo: petRepo,
+          inventoryRepo: inventoryRepo,
+          expeditionRepo: expeditionRepo,
+          clockRepo: clockRepo,
+          walletRepo: walletRepo,
+          achievementTracker: tracker,
+          actionLock: sharedLock,
+        );
+        final advanceUseCase = AdvanceTimeUseCase(
+          clockRepo: clockRepo,
+          petRepo: petRepo,
+          expeditionRepo: expeditionRepo,
+          walletRepo: walletRepo,
+          achievementTracker: tracker,
+          actionLock: sharedLock,
+        );
+
+        await Future.wait([
+          feedUseCase.execute(petId: 'pet_1', itemId: GameRules.biskuitItemId),
+          advanceUseCase.skipOneHour(),
+        ]);
+
+        final pet = petRepo.getById('pet_1')!;
+        // Feed (-15 hunger, +1 cp) lalu Skip (+10 hunger, -5 happiness, -5 energy, +1 age)
+        expect(pet.hunger, 35);
+        expect(pet.happiness, 75);
+        expect(pet.energy, 75);
+        expect(pet.age, 1);
+        expect(pet.cp, 1);
+        expect(clockRepo.currentHour, 1);
+        expect(inventoryRepo.getQuantity(GameRules.biskuitItemId), 0);
       },
     );
   });

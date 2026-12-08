@@ -61,6 +61,7 @@ class OnboardingViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
+    Pet? adoptedPet;
     try {
       final result = await _adoptPetUseCase.execute(
         name: trimmed,
@@ -70,14 +71,23 @@ class OnboardingViewModel extends ChangeNotifier {
         _errorMessage = result.errorMessage ?? 'Gagal mengadopsi peliharaan.';
         return false;
       }
-      if (result.pet != null) {
-        await _petRepo.selectPet(result.pet!.id);
+
+      adoptedPet = result.pet;
+      if (adoptedPet != null && _petRepo.selectedPetId != adoptedPet.id) {
+        await _petRepo.selectPet(adoptedPet.id);
       }
       if (!_clockRepo.isGameStarted) {
         await _clockRepo.startGame();
       }
       return true;
     } catch (_) {
+      if (adoptedPet != null) {
+        try {
+          await _petRepo.removePet(adoptedPet.id);
+        } catch (_) {
+          // Abaikan kegagalan kompensasi agar pesan error utama tetap tampil.
+        }
+      }
       _errorMessage = 'Terjadi kesalahan saat menyimpan data.';
       return false;
     } finally {

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import '../constants/game_rules.dart';
 import '../models/achievement.dart';
 import '../models/pet.dart';
@@ -8,6 +6,7 @@ import '../repositories/game_clock_repository.dart';
 import '../repositories/pet_repository.dart';
 import '../repositories/wallet_repository.dart';
 import 'achievement_tracker.dart';
+import 'game_action_lock.dart';
 
 class AdvanceTimeResult {
   final bool isSuccess;
@@ -49,8 +48,7 @@ class AdvanceTimeUseCase {
   final ExpeditionRepository expeditionRepo;
   final WalletRepository walletRepo;
   final AchievementTracker achievementTracker;
-
-  Future<void> _pendingOperation = Future<void>.value();
+  final GameActionLock actionLock;
 
   AdvanceTimeUseCase({
     required this.clockRepo,
@@ -58,33 +56,19 @@ class AdvanceTimeUseCase {
     required this.expeditionRepo,
     required this.walletRepo,
     required this.achievementTracker,
-  });
-
-  /// Memastikan pemajuan waktu dari ViewModel mana pun dieksekusi secara berurutan
-  /// sehingga tidak terjadi race condition pada jam maupun stat pet.
-  Future<T> _runSerialized<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
-    _pendingOperation = _pendingOperation.then((_) async {
-      try {
-        final result = await action();
-        completer.complete(result);
-      } catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
-      }
-    });
-    return completer.future;
-  }
+    GameActionLock? actionLock,
+  }) : actionLock = actionLock ?? GameActionLock();
 
   /// FR-WKT-01: Skip 1 jam.
   Future<AdvanceTimeResult> skipOneHour() {
-    return _runSerialized(
+    return actionLock.run(
       () => _advanceHours(hours: GameRules.skipDurationHours),
     );
   }
 
   /// FR-PET-04: Tidur 3 jam untuk pet yang dipilih.
   Future<AdvanceTimeResult> sleepPet(String petId) {
-    return _runSerialized(() async {
+    return actionLock.run(() async {
       final pet = petRepo.getById(petId);
       if (pet == null) {
         return const AdvanceTimeResult.fail('Peliharaan tidak ditemukan');
@@ -163,35 +147,39 @@ class AdvanceTimeUseCase {
         survivingPets.add(updated);
       }
 
-      final removedPets = <Pet>[];
-      var petsUpdated = false;
+      var petsMutated = false;
       var allowanceAdded = false;
 
       Future<void> rollbackStep() async {
         if (allowanceAdded) {
-          await walletRepo.addTransaction(
-            hour: nextHour,
-            amount: -GameRules.dailyAllowanceCoins,
-            description: 'Batal uang saku',
-          );
+          try {
+            await walletRepo.addTransaction(
+              hour: nextHour,
+              amount: -GameRules.dailyAllowanceCoins,
+              description: 'Batal uang saku',
+            );
+          } catch (_) {
+            // Lanjutkan pemulihan state lain agar exception utama tetap dilempar.
+          }
         }
-        for (final removed in removedPets) {
-          await petRepo.addPet(removed);
-        }
-        if (petsUpdated && originalPets.isNotEmpty) {
-          await petRepo.updateAllPets(originalPets);
+        if (petsMutated && originalPets.isNotEmpty) {
+          try {
+            await petRepo.updateAllPets(originalPets);
+          } catch (_) {
+            // Abaikan kegagalan kompensasi agar exception utama tetap dilempar.
+          }
         }
       }
 
       try {
         for (final runaway in stepRunawayOriginals) {
           await petRepo.removePet(runaway.id);
-          removedPets.add(runaway);
+          petsMutated = true;
         }
 
         if (survivingPets.isNotEmpty) {
           await petRepo.updateAllPets(survivingPets);
-          petsUpdated = true;
+          petsMutated = true;
         }
 
         // (4) Uang saku pada kelipatan jam 24 (FR-WKT-04)
@@ -204,21 +192,27 @@ class AdvanceTimeUseCase {
           allowanceAdded = true;
         }
 
-        // (5) Tandai ekspedisi selesai pada jam ini (FR-EKS-04)
-        final completedInStep = await expeditionRepo
-            .completeFinishedExpeditions(nextHour);
-
-        // (6) Simpan jam baru setelah seluruh mutasi pet & transaksi selesai
+        // (5) Simpan jam baru sebelum menandai ekspedisi selesai agar kegagalan
+        // simpan jam tidak meninggalkan PendingReward saat jam belum berubah.
         await clockRepo.advanceHourByOne();
 
         runawayPets.addAll(stepRunawayUpdated);
         if (allowanceAdded) {
           totalDailyAllowance += GameRules.dailyAllowanceCoins;
         }
-        totalCompletedExpeditions += completedInStep;
       } catch (_) {
         await rollbackStep();
         rethrow;
+      }
+
+      // (6) Tandai ekspedisi selesai setelah jam resmi maju (FR-EKS-04).
+      // Bersifat idempoten (isFinishedAt memakai >= endHour), sehingga kegagalan
+      // sementara tidak membatalkan jam yang sudah tersimpan.
+      try {
+        totalCompletedExpeditions += await expeditionRepo
+            .completeFinishedExpeditions(nextHour);
+      } catch (_) {
+        // Kegagalan penyelesaian ekspedisi tidak membatalkan jam yang sudah maju.
       }
 
       if (nextHour == GameRules.marketDayStartHour) {

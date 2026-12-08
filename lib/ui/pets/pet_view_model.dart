@@ -215,8 +215,12 @@ class PetsViewModel extends ChangeNotifier {
         _setFeedback(result.errorMessage ?? 'Gagal mengadopsi', isError: true);
         return false;
       }
-      if (result.pet != null) {
-        await _petRepo.selectPet(result.pet!.id);
+      if (result.pet != null && _petRepo.selectedPetId != result.pet!.id) {
+        try {
+          await _petRepo.selectPet(result.pet!.id);
+        } catch (_) {
+          // Adopsi sudah tersimpan; kegagalan memilih otomatis tidak membatalkan adopsi.
+        }
       }
       _setFeedback('Selamat! ${result.pet?.name ?? name} resmi diadopsi.');
       return true;
@@ -236,6 +240,9 @@ class PetsViewModel extends ChangeNotifier {
     }
     if (result.completedExpeditionsCount > 0) {
       parts.add('${result.completedExpeditionsCount} ekspedisi selesai');
+    }
+    if (result.enteredMarketDay) {
+      parts.add('Hari Pasar dimulai! Diskon spesial di Toko');
     }
     if (result.runawayPets.isNotEmpty) {
       final names = result.runawayPets.map((p) => p.name).join(', ');

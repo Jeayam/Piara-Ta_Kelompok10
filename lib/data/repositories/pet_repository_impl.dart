@@ -186,7 +186,32 @@ class PetRepositoryImpl extends ChangeNotifier implements PetRepository {
         final encodedPrevPets = jsonEncode(
           _pets.map((pet) => pet.toJson()).toList(),
         );
-        await _storage.setString(StorageService.keyPets, encodedPrevPets);
+        var rollbackSaved = false;
+        try {
+          rollbackSaved = await _storage.setString(
+            StorageService.keyPets,
+            encodedPrevPets,
+          );
+        } catch (_) {
+          rollbackSaved = false;
+        }
+
+        if (!rollbackSaved) {
+          // Storage masih menyimpan nextPets; sinkronkan memori agar konsisten
+          // dengan perilaku load() saat aplikasi dibuka ulang.
+          final prevStillExists =
+              _selectedPetId != null &&
+              nextPets.any((pet) => pet.id == _selectedPetId);
+          _pets = nextPets;
+          _selectedPetId = prevStillExists
+              ? _selectedPetId
+              : (nextPets.isNotEmpty ? nextPets.first.id : null);
+          notifyListeners();
+          throw StateError(
+            'Gagal menyimpan peliharaan terpilih dan gagal memulihkan data peliharaan sebelumnya.',
+          );
+        }
+
         throw StateError(
           'Gagal menyimpan peliharaan terpilih ke penyimpanan lokal.',
         );

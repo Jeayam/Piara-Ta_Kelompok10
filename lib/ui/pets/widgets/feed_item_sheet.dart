@@ -59,7 +59,8 @@ class FeedItemSheet extends StatelessWidget {
               const EmptyStateView(
                 icon: Icons.inventory_2_outlined,
                 title: 'Tas Masih Kosong',
-                description: 'Beli makanan, obat, atau vitamin terlebih dahulu di tab Shop.',
+                description:
+                    'Beli makanan, obat, atau vitamin terlebih dahulu di tab Toko.',
               )
             else
               ...items.map(

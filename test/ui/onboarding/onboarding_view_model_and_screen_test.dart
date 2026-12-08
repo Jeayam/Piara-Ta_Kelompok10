@@ -16,6 +16,30 @@ class _FailingAdoptPetRepository extends FakePetRepository {
   }
 }
 
+class _FailingSelectPetRepository extends FakePetRepository {
+  @override
+  String? get selectedPetId => null;
+
+  @override
+  Future<void> selectPet(String petId) async {
+    throw StateError('Gagal menyimpan pet terpilih');
+  }
+}
+
+class _FailingStartGameClockRepository extends FakeGameClockRepository {
+  _FailingStartGameClockRepository({super.isGameStarted = false});
+
+  bool shouldThrowOnStart = true;
+
+  @override
+  Future<void> startGame() async {
+    if (shouldThrowOnStart) {
+      throw StateError('Gagal menyimpan status mulai game');
+    }
+    await super.startGame();
+  }
+}
+
 void main() {
   group('OnboardingViewModel', () {
     test('menolak nama kosong dan menandai showNameError', () async {
@@ -114,6 +138,75 @@ void main() {
         expect(clockRepo.isGameStarted, isFalse);
       },
     );
+
+    test(
+      'membatalkan adopsi jika startGame gagal sehingga percobaan ulang tetap jalur adopsi gratis',
+      () async {
+        final petRepo = FakePetRepository();
+        final walletRepo = FakeWalletRepository(initialBalance: 100);
+        final clockRepo = _FailingStartGameClockRepository(
+          isGameStarted: false,
+        );
+        final achievementRepo = FakeAchievementRepository();
+        final adoptUseCase = AdoptPetUseCase(
+          petRepo: petRepo,
+          walletRepo: walletRepo,
+          clockRepo: clockRepo,
+          achievementTracker: AchievementTracker(
+            achievementRepository: achievementRepo,
+            walletRepository: walletRepo,
+          ),
+        );
+        final vm = OnboardingViewModel(
+          adoptPetUseCase: adoptUseCase,
+          petRepo: petRepo,
+          clockRepo: clockRepo,
+        );
+
+        final firstAttempt = await vm.submitAdoption('Mochi');
+
+        expect(firstAttempt, isFalse);
+        expect(petRepo.pets, isEmpty);
+        expect(clockRepo.isGameStarted, isFalse);
+        expect(vm.errorMessage, isNotNull);
+
+        clockRepo.shouldThrowOnStart = false;
+        final retryAttempt = await vm.submitAdoption('Mochi');
+
+        expect(retryAttempt, isTrue);
+        expect(petRepo.pets.single.name, 'Mochi');
+        expect(walletRepo.balance, 100);
+        expect(clockRepo.isGameStarted, isTrue);
+      },
+    );
+
+    test('membatalkan adopsi jika selectPet gagal', () async {
+      final petRepo = _FailingSelectPetRepository();
+      final walletRepo = FakeWalletRepository();
+      final clockRepo = FakeGameClockRepository(isGameStarted: false);
+      final achievementRepo = FakeAchievementRepository();
+      final adoptUseCase = AdoptPetUseCase(
+        petRepo: petRepo,
+        walletRepo: walletRepo,
+        clockRepo: clockRepo,
+        achievementTracker: AchievementTracker(
+          achievementRepository: achievementRepo,
+          walletRepository: walletRepo,
+        ),
+      );
+      final vm = OnboardingViewModel(
+        adoptPetUseCase: adoptUseCase,
+        petRepo: petRepo,
+        clockRepo: clockRepo,
+      );
+
+      final ok = await vm.submitAdoption('Mochi');
+
+      expect(ok, isFalse);
+      expect(petRepo.pets, isEmpty);
+      expect(clockRepo.isGameStarted, isFalse);
+      expect(vm.errorMessage, isNotNull);
+    });
   });
 
   group('OnboardingScreen Widget Test', () {
