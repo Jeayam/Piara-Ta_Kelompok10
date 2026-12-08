@@ -9,10 +9,8 @@ import 'dart:math';
     Future<List<Map<String, dynamic>>> fetchCatalog() async {
     await Future.delayed(const Duration(seconds: 1));
 
-    if (_random.nextDouble() < failureRate) {
-      throw
+    if (_random.nextDouble() < failureRate) throw
     Exception('shop_unavailable');
-    }
 
     return [
         {'id': 'biskuit', 'name': 'Biskuit', 'price': 10, 'type': 'food',
