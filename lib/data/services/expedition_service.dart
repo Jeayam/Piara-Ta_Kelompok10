@@ -15,8 +15,10 @@ class ExpeditionService {
 
   Future<List<Map<String, dynamic>>> fetchDestinations() async {
     await Future.delayed(const Duration(seconds: 1));
-    if (_random.nextDouble() < failureRate) throw
+    if (_random.nextDouble() < failureRate) {
+      throw
     Exception('expedition_unavailable');
+    }
     return _destinations;
   }
 
@@ -32,8 +34,10 @@ class ExpeditionService {
     
     String? item;
     if (destinationId == 'taman' && roll < 0.30) item = 'biskuit';
-    if (destinationId == 'hutan') item = roll < 0.10 ? 'obat' : (roll < 0.50
+    if (destinationId == 'hutan') {
+      item = roll < 0.10 ? 'obat' : (roll < 0.50
     ? 'ikan' : null);
+    }
     return {'coins': coins, 'item': item};
   }
 }
