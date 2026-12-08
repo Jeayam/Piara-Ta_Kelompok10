@@ -47,23 +47,29 @@ class PiaraKuApp extends StatelessWidget {
 }
 
 // Determines whether the user should see onboarding or the main application.
+
 class PiaraKuRoot extends StatelessWidget {
   const PiaraKuRoot({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final dependencies = context.watch<AppDependencies>();
+    final dependencies = context.read<AppDependencies>();
 
-    final isGameStarted =
-        dependencies.clockRepository.isGameStarted;
+    return ListenableBuilder(
+      listenable: dependencies.clockRepository,
+      builder: (context, _) {
+        final isGameStarted =
+            dependencies.clockRepository.isGameStarted;
 
-    if (!isGameStarted) {
-      return OnboardingScreen(
-        viewModel: dependencies.onboardingViewModel,
-      );
-    }
+        if (!isGameStarted) {
+          return OnboardingScreen(
+            viewModel: dependencies.onboardingViewModel,
+          );
+        }
 
-    return const PiaraKuHome();
+        return const PiaraKuHome();
+      },
+    );
   }
 }
 

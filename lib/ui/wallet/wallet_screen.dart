@@ -28,7 +28,7 @@ class WalletScreen extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 16),
                 child: Center(
                   child: Text(
-                    'Hour ${viewModel.currentHour}',
+                    'Jam ke ${viewModel.currentHour}',
                     style: AppTheme.monoSmall,
                   ),
                 ),
