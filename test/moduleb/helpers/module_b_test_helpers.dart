@@ -49,7 +49,12 @@ class TestShopRepository extends ChangeNotifier implements ShopRepository {
 
   final List<ShopItem> _catalog;
   bool failPurchase = false;
+  bool failFetch = false;
   int purchaseCalls = 0;
+  int fetchCalls = 0;
+
+  /// Jika diisi, fetchCatalog menunggu sampai completer ini selesai.
+  Completer<void>? fetchGate;
 
   /// Jika diisi, purchaseItem menunggu sampai completer ini selesai.
   Completer<void>? gate;
@@ -66,7 +71,12 @@ class TestShopRepository extends ChangeNotifier implements ShopRepository {
   }
 
   @override
-  Future<List<ShopItem>> fetchCatalog() async => catalog;
+  Future<List<ShopItem>> fetchCatalog() async {
+    fetchCalls++;
+    if (fetchGate != null) await fetchGate!.future;
+    if (failFetch) throw Exception('shop_unavailable');
+    return catalog;
+  }
 
   @override
   Future<void> purchaseItem({
@@ -97,7 +107,10 @@ class TestClock extends ChangeNotifier implements GameClockRepository {
   Future<void> startGame() async {}
 
   @override
-  Future<void> advanceHourByOne() async => hour++;
+  Future<void> advanceHourByOne() async {
+    hour++;
+    notifyListeners();
+  }
 
   @override
   Future<void> load() async {}
