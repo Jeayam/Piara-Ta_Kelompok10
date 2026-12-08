@@ -219,3 +219,93 @@ Mengacu pada *Dependency Injection* via konstruktor (*Official Flutter Architect
 - **Biaya:** Ada dua sumber acak (service dan repository) yang keduanya perlu diberi seed pada pengujian.
 - **Lebih mudah:** Uji rentang ±10% dan uji seed-sama-hasil-sama tanpa jaringan.
 - **Lebih sulit:** Katalog kosong sampai tab Shop pertama kali dibuka atau katalog gagal dimuat, sehingga kode lain yang memanggil `getCatalogItem()` harus siap menerima `null`.
+
+## ADR-11: Serialisasi Mutasi Lintas UseCase Menggunakan `GameActionLock` Terinjeksi
+Author: Jonathan Adriel Livanno
+
+**Context:**
+Pemajuan waktu (`+1 Jam`) dapat dipicu dari bilah atas global melalui `MainShellViewModel`, sedangkan aksi perawatan (`Beri Makan`, `Bermain`, `Tidur 3 Jam`, `Adopsi`) dipicu melalui `PetsViewModel`. Masing-masing ViewModel hanya memiliki penjagaan `_isBusy` lokal yang tidak saling mengunci. Tanpa penguncian bersama, `AdvanceTimeUseCase` dapat berjalan bersamaan dengan aksi perawatan, membaca *snapshot* `Pet` atau `_currentHour` yang sama, lalu saling menimpa hasil penyimpanan (`FR-WKT-01`–`04`, `FR-PET-03`–`08`).
+
+**Decision:**
+Membuat kelas `GameActionLock` berbasis antrean `Future` berantai (`Completer`) dan menyuntikkannya lewat konstruktor (`GameActionLock? actionLock`) ke `AdvanceTimeUseCase`, `FeedPetUseCase`, `PlayPetUseCase`, dan `AdoptPetUseCase`. Seluruh operasi mutasi pada keempat *UseCase* tersebut dibungkus di dalam `actionLock.run(...)` dengan satu *instance* `GameActionLock` bersama yang dirangkai pada *composition root* (`dependencies.dart`).
+
+**Rationale:**
+Mengacu pada *Dependency Injection* via konstruktor (*Official Flutter Architecture Guide*) dan pola *Mutex / Serialized Execution*, penyuntikan satu *instance* lock bersama menjamin seluruh mutasi *state* inti dieksekusi secara sekuensial tanpa bergantung pada koordinasi antar ViewModel, sekaligus menjaga agar antrean tetap terisolasi dan dapat diuji secara deterministik pada pengujian konkurensi (`NFR-TST-02`).
+
+**Rejected alternative:**
+1. **Mengandalkan flag `_isBusy` pada masing-masing ViewModel:** Ditolak karena `_isBusy` bersifat lokal per ViewModel sehingga tombol `+1` di `MainShellScreen` tetap dapat berjalan paralel dengan tombol aksi di `PetsScreen`.
+2. **Menjadikan antrean lock sebagai variabel `static` di dalam setiap UseCase:** Ditolak karena menyembunyikan dependensi antar-komponen dan berisiko membuat *state* antrean bocor antar skenario pengujian.
+
+**Consequences:**
+- **Biaya:** Setiap *UseCase* mutasi memiliki parameter konstruktor tambahan (`GameActionLock? actionLock`) yang wajib disuntikkan dengan *instance* yang sama saat aplikasi dirangkai.
+- **Lebih mudah:** Pengujian skenario konkurensi (`Future.wait`) dapat membuktikan aksi lintas *UseCase* tidak saling menimpa perubahan *state* peliharaan tanpa memerlukan simulasi UI.
+- **Lebih sulit:** Permintaan aksi berikutnya harus mengantre hingga operasi penyimpanan sebelumnya selesai, sehingga respons terasa sedikit berurutan jika dua tombol ditekan dalam waktu bersamaan.
+
+---
+
+## ADR-12: Kompensasi Rollback Lintas Repository dan Urutan Komit pada UseCase
+Author: Jonathan Adriel Livanno
+
+**Context:**
+`StorageService` memakai `SharedPreferences` yang menyimpan `keyPets`, `keySelectedPetId`, `keyCurrentHour`, dompet, inventaris, dan ekspedisi secara terpisah tanpa dukungan transaksi atomik multi-*key*. Kegagalan penulisan di tengah alur dapat meninggalkan *state* inkonsisten—seperti stok item berkurang padahal stat peliharaan gagal disimpan, atau hadiah ekspedisi terbentuk ketika kenaikan jam gagal disimpan (`FR-PET-05`, `FR-PET-08`, `FR-WKT-02`, `FR-EKS-04`).
+
+**Decision:**
+Menerapkan pola *compensating rollback* berbasis blok `try/catch` pada lapisan *UseCase* dan `PetRepositoryImpl`: `FeedPetUseCase` memulihkan `Pet` jika `inventoryRepo.removeItem()` gagal; `PlayPetUseCase` memulihkan `Pet` jika `walletRepo.addTransaction()` gagal; `AdoptPetUseCase` mengembalikan koin adopsi jika `petRepo.addPet()` gagal; `OnboardingViewModel` menghapus peliharaan yang baru dibuat jika `selectPet()` atau `startGame()` gagal; dan `PetRepositoryImpl._persistAndCommit()` memulihkan `keyPets` jika penyimpanan `keySelectedPetId` gagal. Pada `AdvanceTimeUseCase`, `clockRepo.advanceHourByOne()` dikomit sebelum `expeditionRepo.completeFinishedExpeditions()`, serta pemanggilan `AchievementTracker` diisolasi dalam blok `try/catch` terpisah (*non-fatal*).
+
+**Rationale:**
+Mengacu pada pola *Compensating Transaction / Saga* pada penyimpanan non-transaksional, setiap operasi lintas repository harus menyediakan langkah pemulihan eksplisit agar memori dan penyimpanan lokal tetap konsisten saat terjadi kegagalan penulisan parsial. Menyimpan jam sebelum menyelesaikan ekspedisi serta mengisolasi kegagalan pencapaian memastikan pengguna tidak menerima hadiah yang tidak valid maupun notifikasi gagal palsu ketika aksi utama sudah terkomit.
+
+**Rejected alternative:**
+1. **Menyatukan seluruh data permainan ke dalam satu JSON tunggal di `SharedPreferences`:** Ditolak karena melanggar pemisahan kontrak repository antar Modul A, B, dan C (`Section 2.3`) serta meningkatkan risiko korupsi seluruh *save data* akibat satu kegagalan serialisasi.
+2. **Membiarkan exception langsung naik ke ViewModel tanpa aksi pemulihan:** Ditolak karena meninggalkan mutasi parsial (koin terpotong atau item hilang) dan memicu duplikasi aksi saat pemain mencoba ulang.
+
+**Consequences:**
+- **Biaya:** Alur kode pada *UseCase* dan `PetRepositoryImpl` menjadi lebih kompleks dan memerlukan pengujian khusus berbasis simulasi kegagalan penyimpanan (*fault injection*).
+- **Lebih mudah:** Konsistensi *state* lintas repository saat storage gagal dapat diverifikasi secara terisolasi menggunakan *throwing fake repositories*.
+- **Lebih sulit:** Penambahan langkah mutasi baru pada *UseCase* di masa depan wajib memperhatikan urutan komit dan blok kompensasinya agar tidak membuka celah inkonsistensi baru.
+
+---
+
+## ADR-13: Arsitektur MVVM Berbasis `ChangeNotifier` dengan Repository sebagai *Single Source of Truth*
+Author: Jonathan Adriel Livanno
+
+**Context:**
+Antarmuka pengguna Modul A (`PetScreen`, `OnboardingScreen`, `MainShellScreen`) harus terpisah dari logika aturan permainan (`NFR-ARS-01`), tidak menggunakan pustaka *state management* pihak ketiga di luar standar proyek, dan wajib menyinkronkan perubahan saldo koin, jam permainan, serta daftar peliharaan antar layar secara reaktif (`UI-01`–`UI-03`).
+
+**Decision:**
+Menerapkan pola arsitektur MVVM menggunakan primitif bawaan Flutter (`ChangeNotifier` dan `ListenableBuilder`). `PetRepositoryImpl` dan `GameClockRepositoryImpl` mewarisi `ChangeNotifier` serta menyimpan *state* aktif di memori setelah pemanggilan `load()`. ViewModel (`PetsViewModel`, `OnboardingViewModel`, `MainShellViewModel`) mendengarkan perubahan repository terkait melalui *listener*, mengeksekusi *UseCase*, dan mengelola *state* transien UI (`isBusy`, `feedbackMessage`, `showNameError`), sementara *Widget* hanya membaca *getter* ViewModel di dalam `ListenableBuilder`.
+
+**Rationale:**
+Mengacu pada *Official Flutter Architecture Guide* (*Unidirectional Data Flow* dan *Single Source of Truth*), menjadikan repository sebagai sumber kebenaran tunggal mencegah duplikasi *state* `Pet` dan `currentHour` antara `MainShellViewModel` dan `PetsViewModel` tanpa menambah dependensi eksternal.
+
+**Rejected alternative:**
+1. **Menyimpan salinan daftar `Pet` dan `currentHour` di masing-masing ViewModel:** Ditolak karena berisiko menyebabkan tampilan `GlobalAppBar` tidak sinkron dengan `PetScreen` setelah aksi perawatan atau pemajuan waktu.
+2. **Memanggil UseCase langsung dari `StatefulWidget` menggunakan `setState`:** Ditolak karena mencampurkan logika orkestrasi dan penanganan *error* ke lapisan UI sehingga sulit diuji secara unit tanpa merender *widget tree*.
+
+**Consequences:**
+- **Biaya:** Setiap ViewModel wajib mendaftarkan dan melepas seluruh *listener* repository pada metode `dispose()` agar tidak terjadi kebocoran memori (*memory leak*).
+- **Lebih mudah:** Pengujian unit ViewModel dan *widget test* berjalan cepat menggunakan *fake repository* berbasis memori.
+- **Lebih sulit:** Pengembang harus disiplin memanggil `notifyListeners()` setiap kali *state* internal repository atau ViewModel berubah agar tampilan tidak tertinggal.
+
+---
+
+## ADR-14: Sentralisasi Konstanta pada `GameRules` dan *Graceful Degradation* Pemuatan Data
+Author: Jonathan Adriel Livanno
+
+**Context:**
+Parameter mekanik permainan—seperti batas maksimal 3 peliharaan, biaya adopsi 150 koin, durasi tidur 3 jam, perubahan stat per jam, batas sakit 24 jam, dan awal Hari Pasar jam ke-48—digunakan bersama oleh lapisan *domain* dan tampilan UI (`NFR-ARS-11`). Selain itu, daftar peliharaan dimuat dari serialisasi JSON di `StorageService` yang berpotensi mengalami kerusakan format sebagian maupun menyeluruh saat aplikasi dibuka (`FR-SAV-01`).
+
+**Decision:**
+Memusatkan seluruh konstanta aturan permainan dan batas validasi UI ke dalam kelas `GameRules` (`lib/domain/constants/game_rules.dart`) sehingga tidak ada nilai literal aturan permainan di *UseCase*, ViewModel, maupun *Widget*. Pada `PetRepositoryImpl.load()`, proses *parsing* JSON dibungkus dengan penanganan *exception* dua lapis: kerusakan format JSON utama di-*fallback* ke daftar kosong, sedangkan kerusakan satu entri `Pet` dilewati per elemen dengan pencatatan `debugPrint` tanpa menggagalkan pemuatan entri lainnya.
+
+**Rationale:**
+Mengacu pada prinsip *Single Point of Truth* untuk konfigurasi domain (`NFR-ARS-11`) dan pola *Graceful Degradation* pada lapisan data, sentralisasi konstanta menjamin keselarasan aturan antara perhitungan logika dan label UI, sementara isolasi *parsing* mencegah aplikasi *crash* saat *startup* akibat korupsi data parsial.
+
+**Rejected alternative:**
+1. **Menulis nilai batas aturan secara literal di Widget UI (seperti batas karakter nama atau durasi jam pada label):** Ditolak karena melanggar `NFR-ARS-11` dan berisiko menimbulkan ketidaksesuaian informasi saat parameter *game balancing* diubah.
+2. **Membiarkan `Pet.fromJson()` melempar `FormatException` keluar dari `load()`:** Ditolak karena satu entri peliharaan yang rusak akan memblokir seluruh alur *startup* dan mencegah pemain masuk ke permainan.
+
+**Consequences:**
+- **Biaya:** Lapisan UI memiliki ketergantungan impor langsung ke berkas `GameRules` di lapisan *domain*, dan `PetRepositoryImpl.load()` memerlukan skenario pengujian khusus untuk simulasi JSON korup.
+- **Lebih mudah:** Penyesuaian *game balancing* cukup diubah pada satu berkas dan langsung berlaku di seluruh logika permainan, antarmuka pengguna, serta pengujian.
+- **Lebih sulit:** Entri peliharaan yang korup di penyimpanan lokal akan diabaikan secara diam-diam saat *startup* sehingga tidak ada pemulihan otomatis untuk entri yang rusak tersebut.
