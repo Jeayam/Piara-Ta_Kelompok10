@@ -38,14 +38,17 @@ void main() {
   });
 
   group('ShopItem - Diskon Market Day Jam 48-71 (TW-08)', () {
-    test('menerapkan diskon 20% pada batas awal, tengah, dan akhir Market Day', () {
-      final item = createShopItem(basePrice: 100, catalogPrice: 110);
+    test(
+      'menerapkan diskon 20% pada batas awal, tengah, dan akhir Market Day',
+      () {
+        final item = createShopItem(basePrice: 100, catalogPrice: 110);
 
-      // 110 * 80 ~/ 100 = 88
-      expect(item.effectivePrice(48), 88);
-      expect(item.effectivePrice(60), 88);
-      expect(item.effectivePrice(71), 88);
-    });
+        // 110 * 80 ~/ 100 = 88
+        expect(item.effectivePrice(48), 88);
+        expect(item.effectivePrice(60), 88);
+        expect(item.effectivePrice(71), 88);
+      },
+    );
 
     test('harga berubah dinamis lintas batas jam tanpa reload katalog dan tanpa mutasi field', () {
       final item = createShopItem(basePrice: 50, catalogPrice: 45);
@@ -63,14 +66,32 @@ void main() {
   group('ShopItem - Pembulatan ke Bawah Aritmetika Integer (ADR-7)', () {
     test('membulatkan ke bawah secara presisi untuk kelipatan 5 maupun non-kelipatan 5', () {
       // Kelipatan 5 (hasil exact)
-      expect(createShopItem(basePrice: 25, catalogPrice: 25).effectivePrice(48), 20);
-      expect(createShopItem(basePrice: 50, catalogPrice: 50).effectivePrice(48), 40);
+      expect(
+        createShopItem(basePrice: 25, catalogPrice: 25).effectivePrice(48),
+        20,
+      );
+      expect(
+        createShopItem(basePrice: 50, catalogPrice: 50).effectivePrice(48),
+        40,
+      );
 
       // Non-kelipatan 5 (floor)
-      expect(createShopItem(basePrice: 20, catalogPrice: 19).effectivePrice(48), 15); // 15.2 -> 15
-      expect(createShopItem(basePrice: 25, catalogPrice: 24).effectivePrice(48), 19); // 19.2 -> 19
-      expect(createShopItem(basePrice: 10, catalogPrice: 9).effectivePrice(48), 7);   // 7.2 -> 7
-      expect(createShopItem(basePrice: 1, catalogPrice: 1).effectivePrice(48), 0);    // 0.8 -> 0
+      expect(
+        createShopItem(basePrice: 20, catalogPrice: 19).effectivePrice(48),
+        15,
+      ); // 15.2 -> 15
+      expect(
+        createShopItem(basePrice: 25, catalogPrice: 24).effectivePrice(48),
+        19,
+      ); // 19.2 -> 19
+      expect(
+        createShopItem(basePrice: 10, catalogPrice: 9).effectivePrice(48),
+        7,
+      ); // 7.2 -> 7
+      expect(
+        createShopItem(basePrice: 1, catalogPrice: 1).effectivePrice(48),
+        0,
+      ); // 0.8 -> 0
     });
   });
 }

@@ -103,3 +103,4 @@ class WalletRepositoryImpl extends ChangeNotifier implements WalletRepository {
     notifyListeners();
   }
 }
+

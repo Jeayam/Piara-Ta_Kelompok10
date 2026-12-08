@@ -196,3 +196,4 @@ class ShopViewModel extends ChangeNotifier {
     super.dispose();
   }
 }
+

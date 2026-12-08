@@ -22,6 +22,7 @@ class GameRules {
   // Pet Thresholds Section 3.3
   static const int sickHungerThreshold = 80; // Hunger >= 80
   static const int sickHappinessThreshold = 10; // Happiness <= 10
+  static const int lowHappinessThreshold = 25;
   static const int hungryThreshold = 50; // Hunger >= 50
   static const int tiredEnergyThreshold = 20; // Energy <= 20
   static const int runawaySickHours = 24; // FR-PET-09

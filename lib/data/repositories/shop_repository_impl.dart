@@ -75,3 +75,4 @@ class ShopRepositoryImpl extends ChangeNotifier implements ShopRepository {
     return (basePrice * factor).round();
   }
 }
+

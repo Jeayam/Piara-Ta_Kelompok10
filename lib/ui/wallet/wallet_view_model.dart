@@ -32,3 +32,4 @@ class WalletViewModel extends ChangeNotifier {
     super.dispose();
   }
 }
+
