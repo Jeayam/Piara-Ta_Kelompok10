@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/constants/game_rules.dart';
 import '../../../domain/models/pet.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/status_badge.dart';
@@ -73,9 +74,10 @@ class _AdoptPetDialogState extends State<AdoptPetDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _nameController,
-              maxLength: 12,
+              maxLength: GameRules.maxPetNameLength,
               decoration: InputDecoration(
-                hintText: 'Nama peliharaan (1-12 karakter)',
+                hintText:
+                    'Nama peliharaan (${GameRules.minPetNameLength}-${GameRules.maxPetNameLength} karakter)',
                 filled: true,
                 fillColor: AppColors.surfaceContainerLow,
                 border: OutlineInputBorder(

@@ -49,7 +49,9 @@ class AdoptPetUseCase {
     final trimmedName = name.trim();
     if (trimmedName.length < GameRules.minPetNameLength ||
         trimmedName.length > GameRules.maxPetNameLength) {
-      return const AdoptPetResult.fail('Nama peliharaan harus 1-12 karakter');
+      return const AdoptPetResult.fail(
+        'Nama peliharaan harus ${GameRules.minPetNameLength}-${GameRules.maxPetNameLength} karakter',
+      );
     }
     if (petRepo.isNameTaken(trimmedName)) {
       return const AdoptPetResult.fail('Nama peliharaan sudah digunakan');
@@ -60,7 +62,7 @@ class AdoptPetUseCase {
 
     if (!isFreeAdoption) {
       if (petRepo.pets.length >= GameRules.maxPets) {
-        return const AdoptPetResult.fail('Maksimal 3 peliharaan');
+        return const AdoptPetResult.fail('Maksimal ${GameRules.maxPets} peliharaan');
       }
       final hasTeenOrAdult = petRepo.pets.any(
         (p) => p.stage == PetStage.remaja || p.stage == PetStage.dewasa,
@@ -85,8 +87,6 @@ class AdoptPetUseCase {
       cp: GameRules.initialCarePoints,
     );
 
-    await petRepo.addPet(newPet);
-
     if (!isFreeAdoption) {
       await walletRepo.addTransaction(
         hour: hour,
@@ -95,24 +95,45 @@ class AdoptPetUseCase {
       );
     }
 
-    final unlocked = <Achievement>[];
-    if (petRepo.pets.length >= GameRules.achievementKeluargaBesarTarget) {
-      final a = await achievementTracker.unlockAchievement(
-        id: AchievementId.keluargaBesar,
-        currentHour: hour,
-      );
-      if (a != null) {
-        unlocked.add(a);
+    try {
+      await petRepo.addPet(newPet);
+    } catch (_) {
+      if (!isFreeAdoption) {
+        try {
+          await walletRepo.addTransaction(
+            hour: hour,
+            amount: GameRules.adoptCostCoins,
+            description: 'Batal adopsi $trimmedName',
+          );
+        } catch (_) {
+          // Abaikan kegagalan kompensasi agar exception utama tetap dilempar.
+        }
       }
+      rethrow;
     }
-    if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
-      final a = await achievementTracker.unlockAchievement(
-        id: AchievementId.juragan,
-        currentHour: hour,
-      );
-      if (a != null) {
-        unlocked.add(a);
+
+    final unlocked = <Achievement>[];
+    try {
+      if (petRepo.pets.length >= GameRules.achievementKeluargaBesarTarget) {
+        final a = await achievementTracker.unlockAchievement(
+          id: AchievementId.keluargaBesar,
+          currentHour: hour,
+        );
+        if (a != null) {
+          unlocked.add(a);
+        }
       }
+      if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
+        final a = await achievementTracker.unlockAchievement(
+          id: AchievementId.juragan,
+          currentHour: hour,
+        );
+        if (a != null) {
+          unlocked.add(a);
+        }
+      }
+    } catch (_) {
+      // Kegagalan penyimpanan achievement tidak membatalkan adopsi yang sudah tersimpan.
     }
 
     return AdoptPetResult(pet: newPet, unlockedAchievements: unlocked);

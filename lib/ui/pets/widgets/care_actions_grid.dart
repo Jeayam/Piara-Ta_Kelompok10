@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/constants/game_rules.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/app_card.dart';
 
@@ -31,22 +32,23 @@ class CareActionsGrid extends StatelessWidget {
       children: [
         _ActionTile(
           icon: Icons.bakery_dining,
-          label: 'Feed',
+          label: 'Beri Makan',
           onTap: isBusy ? null : onFeedTap,
         ),
         _ActionTile(
           icon: Icons.sports_esports,
-          label: 'Play',
+          label: 'Bermain',
           onTap: isBusy ? null : onPlayTap,
         ),
         _ActionTile(
           icon: Icons.bedtime,
-          label: 'Rest',
+          label: 'Tidur',
           onTap: isBusy ? null : onRestTap,
         ),
         _ActionTile(
           icon: Icons.fast_forward,
-          label: 'Skip 1 jam (+1)',
+          label:
+              'Lewati ${GameRules.skipDurationHours} jam (+${GameRules.skipDurationHours})',
           isPrimary: true,
           onTap: isBusy ? null : onSkipHourTap,
         ),

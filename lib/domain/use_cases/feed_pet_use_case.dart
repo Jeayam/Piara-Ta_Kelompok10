@@ -123,8 +123,17 @@ class FeedPetUseCase {
       updated = updated.copyWith(sickHours: 0);
     }
 
-    await inventoryRepo.removeItem(itemId, quantity: 1);
     await petRepo.updatePet(updated);
+    try {
+      await inventoryRepo.removeItem(itemId, quantity: 1);
+    } catch (_) {
+      try {
+        await petRepo.updatePet(pet);
+      } catch (_) {
+        // Abaikan kegagalan kompensasi agar exception utama tetap dilempar.
+      }
+      rethrow;
+    }
 
     final unlocked = <Achievement>[];
     Future<void> unlock(AchievementId id) async {
@@ -137,18 +146,22 @@ class FeedPetUseCase {
       }
     }
 
-    await unlock(AchievementId.sahabatPertama);
+    try {
+      await unlock(AchievementId.sahabatPertama);
 
-    if (item.type == ItemType.medicine &&
-        wasSick &&
-        updated.status != PetStatus.sakit) {
-      await unlock(AchievementId.dokterHewan);
-    }
-    if (updated.stage == PetStage.dewasa) {
-      await unlock(AchievementId.tumbuhDewasa);
-    }
-    if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
-      await unlock(AchievementId.juragan);
+      if (item.type == ItemType.medicine &&
+          wasSick &&
+          updated.status != PetStatus.sakit) {
+        await unlock(AchievementId.dokterHewan);
+      }
+      if (updated.stage == PetStage.dewasa) {
+        await unlock(AchievementId.tumbuhDewasa);
+      }
+      if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
+        await unlock(AchievementId.juragan);
+      }
+    } catch (_) {
+      // Kegagalan penyimpanan achievement tidak membatalkan aksi utama yang sudah tersimpan.
     }
 
     return FeedPetResult(updatedPet: updated, unlockedAchievements: unlocked);

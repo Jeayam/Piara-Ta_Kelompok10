@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../domain/constants/game_rules.dart';
 import '../../domain/models/achievement.dart';
 import '../../domain/models/inventory_item.dart';
 import '../../domain/models/pet.dart';
@@ -57,8 +58,8 @@ class PetsViewModel extends ChangeNotifier {
   int get coinBalance => _walletRepo.balance;
   Achievement? get activeBanner => _achievementRepo.activeBannerAchievement;
   bool get hasBall => _inventoryRepo.hasBall;
-  bool get canAdoptMore => _petRepo.pets.length < 3;
-  int get adoptCost => _petRepo.pets.isEmpty ? 0 : 150;
+  bool get canAdoptMore => _petRepo.pets.length < GameRules.maxPets;
+  int get adoptCost => _petRepo.pets.isEmpty ? 0 : GameRules.adoptCostCoins;
   bool get isBusy => _isBusy;
 
   String? get feedbackMessage => _feedbackMessage;
@@ -88,7 +89,11 @@ class PetsViewModel extends ChangeNotifier {
   }
 
   Future<void> selectPet(String petId) async {
-    await _petRepo.selectPet(petId);
+    try {
+      await _petRepo.selectPet(petId);
+    } catch (_) {
+      _setFeedback('Gagal mengganti peliharaan aktif.', isError: true);
+    }
   }
 
   Future<void> feedSelectedPet(String itemId) async {
@@ -110,6 +115,8 @@ class PetsViewModel extends ChangeNotifier {
       } else {
         _setFeedback('${pet.name} berhasil diberi item!');
       }
+    } catch (_) {
+      _setFeedback('Terjadi kesalahan saat menyimpan data.', isError: true);
     } finally {
       _isBusy = false;
       notifyListeners();
@@ -132,6 +139,8 @@ class PetsViewModel extends ChangeNotifier {
           'Seru main bersama ${pet.name}! +${result.coinsEarned} Koin$bonusText',
         );
       }
+    } catch (_) {
+      _setFeedback('Terjadi kesalahan saat menyimpan data.', isError: true);
     } finally {
       _isBusy = false;
       notifyListeners();
@@ -149,8 +158,15 @@ class PetsViewModel extends ChangeNotifier {
       if (!result.isSuccess) {
         _setFeedback(result.errorMessage ?? 'Gagal tidur', isError: true);
       } else {
-        _setFeedback(_buildAdvanceMessage('${pet.name} tidur 3 jam', result));
+        _setFeedback(
+          _buildAdvanceMessage(
+            '${pet.name} tidur${GameRules.sleepDurationHours} jam',
+            result,
+          ),
+        );
       }
+    } catch (_) {
+      _setFeedback('Terjadi kesalahan saat menyimpan data.', isError: true);
     } finally {
       _isBusy = false;
       notifyListeners();
@@ -174,6 +190,8 @@ class PetsViewModel extends ChangeNotifier {
           _buildAdvanceMessage('Waktu maju ke Jam ${result.newHour}', result),
         );
       }
+    } catch (_) {
+      _setFeedback('Terjadi kesalahan saat menyimpan data.', isError: true);
     } finally {
       _isBusy = false;
       notifyListeners();
@@ -202,6 +220,9 @@ class PetsViewModel extends ChangeNotifier {
       }
       _setFeedback('Selamat! ${result.pet?.name ?? name} resmi diadopsi.');
       return true;
+    } catch (_) {
+      _setFeedback('Terjadi kesalahan saat menyimpan data.', isError: true);
+      return false;
     } finally {
       _isBusy = false;
       notifyListeners();
@@ -218,7 +239,9 @@ class PetsViewModel extends ChangeNotifier {
     }
     if (result.runawayPets.isNotEmpty) {
       final names = result.runawayPets.map((p) => p.name).join(', ');
-      parts.add('$names kabur karena sakit 24 jam!');
+      parts.add(
+        '$names kabur karena sakit${GameRules.runawaySickHours} jam!',
+      );
     }
     return parts.join(' • ');
   }

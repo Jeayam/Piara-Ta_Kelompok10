@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../domain/constants/game_rules.dart';
 import '../../../domain/models/pet.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/pet_assets.dart';
@@ -102,25 +104,29 @@ class ActivePetHeroCard extends StatelessWidget {
           const SizedBox(height: 14),
           ProgressMeter(
             icon: Icons.restaurant,
-            label: 'Hunger',
+            label: 'Lapar',
             current: pet.hunger,
-            isAlert: pet.hunger >= 50,
-            alertTag: pet.hunger >= 80 ? 'Sakit' : 'Lapar',
+            isAlert: pet.hunger >= GameRules.hungryThreshold,
+            alertTag: pet.hunger >= GameRules.sickHungerThreshold
+                ? 'Sakit'
+                : 'Lapar',
           ),
           const SizedBox(height: 10),
           ProgressMeter(
             icon: Icons.sentiment_satisfied_alt,
-            label: 'Happiness',
+            label: 'Bahagia',
             current: pet.happiness,
-            isAlert: pet.happiness <= 25,
-            alertTag: pet.happiness <= 10 ? 'Sakit' : 'Low',
+            isAlert: pet.happiness <= GameRules.lowHappinessThreshold,
+            alertTag: pet.happiness <= GameRules.sickHappinessThreshold
+                ? 'Sakit'
+                : 'Rendah',
           ),
           const SizedBox(height: 10),
           ProgressMeter(
             icon: Icons.bolt,
-            label: 'Energy',
+            label: 'Energi',
             current: pet.energy,
-            isAlert: pet.energy <= 20,
+            isAlert: pet.energy <= GameRules.tiredEnergyThreshold,
             alertTag: 'Lelah',
           ),
         ],

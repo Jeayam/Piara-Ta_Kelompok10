@@ -80,30 +80,43 @@ class PlayPetUseCase {
     );
 
     await petRepo.updatePet(updated);
-    await walletRepo.addTransaction(
-      hour: hour,
-      amount: coinReward,
-      description: 'Main',
-    );
+    try {
+      await walletRepo.addTransaction(
+        hour: hour,
+        amount: coinReward,
+        description: 'Main',
+      );
+    } catch (_) {
+      try {
+        await petRepo.updatePet(pet);
+      } catch (_) {
+        // Abaikan kegagalan kompensasi agar exception utama tetap dilempar.
+      }
+      rethrow;
+    }
 
     final unlocked = <Achievement>[];
-    if (updated.stage == PetStage.dewasa) {
-      final a = await achievementTracker.unlockAchievement(
-        id: AchievementId.tumbuhDewasa,
-        currentHour: hour,
-      );
-      if (a != null) {
-        unlocked.add(a);
+    try {
+      if (updated.stage == PetStage.dewasa) {
+        final a = await achievementTracker.unlockAchievement(
+          id: AchievementId.tumbuhDewasa,
+          currentHour: hour,
+        );
+        if (a != null) {
+          unlocked.add(a);
+        }
       }
-    }
-    if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
-      final a = await achievementTracker.unlockAchievement(
-        id: AchievementId.juragan,
-        currentHour: hour,
-      );
-      if (a != null) {
-        unlocked.add(a);
+      if (walletRepo.balance >= GameRules.achievementJuraganBalanceTarget) {
+        final a = await achievementTracker.unlockAchievement(
+          id: AchievementId.juragan,
+          currentHour: hour,
+        );
+        if (a != null) {
+          unlocked.add(a);
+        }
       }
+    } catch (_) {
+      // Kegagalan penyimpanan achievement tidak membatalkan aksi utama yang sudah tersimpan.
     }
 
     return PlayPetResult(

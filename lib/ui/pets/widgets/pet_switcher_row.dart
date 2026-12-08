@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/constants/game_rules.dart';
 import '../../../domain/models/pet.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/utils/pet_assets.dart';
@@ -22,8 +23,8 @@ class PetSwitcherRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      children: List.generate(3, (index) {
-        final isLast = index == 2;
+      children: List.generate(GameRules.maxPets, (index) {
+        final isLast = index == GameRules.maxPets - 1;
         if (index < pets.length) {
           final pet = pets[index];
           final isSelected = pet.id == selectedPetId;
