@@ -1,4 +1,4 @@
-
+﻿
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/pet.dart';
@@ -98,7 +98,7 @@ class ExpeditionViewModel extends ChangeNotifier {
 
     try {
       // Memastikan katalog tersedia untuk membaca item bonus.
-      await _shopRepository.fetchCatalog(currentHour: currentHour);
+      await _shopRepository.fetchCatalog();
 
       final result = await _claimRewardUseCase(
         rewardId: rewardId,
@@ -146,3 +146,4 @@ class ExpeditionViewModel extends ChangeNotifier {
     super.dispose();
   }
 }
+
