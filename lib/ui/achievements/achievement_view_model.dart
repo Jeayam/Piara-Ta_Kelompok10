@@ -6,8 +6,8 @@ import '../../domain/repositories/achievement_repository.dart';
 
 class AchievementViewModel extends ChangeNotifier {
   AchievementViewModel({
-    required AchievementRepository achievementRepository,
-  }) : _achievementRepository = achievementRepository {
+    required this._achievementRepository,
+  }) {
     _achievementRepository.addListener(_notify);
   }
 

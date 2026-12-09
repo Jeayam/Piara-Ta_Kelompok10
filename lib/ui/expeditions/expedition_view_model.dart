@@ -11,18 +11,13 @@ import '../../domain/use_cases/start_expedition_use_case.dart';
 
 class ExpeditionViewModel extends ChangeNotifier {
   ExpeditionViewModel({
-    required ExpeditionRepository expeditionRepository,
-    required PetRepository petRepository,
-    required GameClockRepository gameClockRepository,
-    required StartExpeditionUseCase startExpeditionUseCase,
-    required ClaimRewardUseCase claimRewardUseCase,
-    required ShopRepository shopRepository,
-  }) : _expeditionRepository = expeditionRepository,
-       _petRepository = petRepository,
-       _gameClockRepository = gameClockRepository,
-       _startExpeditionUseCase = startExpeditionUseCase,
-       _claimRewardUseCase = claimRewardUseCase,
-       _shopRepository = shopRepository {
+    required this._expeditionRepository,
+    required this._petRepository,
+    required this._gameClockRepository,
+    required this._startExpeditionUseCase,
+    required this._claimRewardUseCase,
+    required this._shopRepository,
+  }) {
     _expeditionRepository.addListener(_notify);
     _petRepository.addListener(_notify);
     _gameClockRepository.addListener(_notify);
@@ -98,7 +93,9 @@ class ExpeditionViewModel extends ChangeNotifier {
 
     try {
       // Memastikan katalog tersedia untuk membaca item bonus.
-      await _shopRepository.fetchCatalog();
+      await _shopRepository.fetchCatalog(
+        currentHour: currentHour,
+      );
 
       final result = await _claimRewardUseCase(
         rewardId: rewardId,
@@ -146,4 +143,3 @@ class ExpeditionViewModel extends ChangeNotifier {
     super.dispose();
   }
 }
-
