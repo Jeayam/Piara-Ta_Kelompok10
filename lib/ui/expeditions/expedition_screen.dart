@@ -18,6 +18,17 @@ class ExpeditionScreen extends StatefulWidget {
 class _ExpeditionScreenState extends State<ExpeditionScreen> {
   String? selectedPetId;
 
+  String getStageLabel(PetStage stage) {
+    switch (stage) {
+      case PetStage.bayi:
+        return 'Bayi';
+      case PetStage.remaja:
+        return 'Remaja';
+      case PetStage.dewasa:
+        return 'Dewasa';
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -152,7 +163,7 @@ class _ExpeditionScreenState extends State<ExpeditionScreen> {
                             ),
                             _infoRow(
                               Icons.star,
-                              'Tahap minimum: ${destination.minStage.name}',
+                              'Tahap minimum: ${getStageLabel(destination.minStage)}',
                             ),
                             _infoRow(
                               Icons.monetization_on,
