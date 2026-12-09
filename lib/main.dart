@@ -35,7 +35,7 @@ class PiaraKuApp extends StatelessWidget {
     return MultiProvider(
       providers: dependencies.providers,
       child: MaterialApp(
-        title: 'PiaraKu',
+        title: 'Piara\'Ta',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         home: const PiaraKuRoot(),

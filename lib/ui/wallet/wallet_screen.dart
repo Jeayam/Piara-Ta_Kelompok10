@@ -90,7 +90,7 @@ class WalletScreen extends StatelessWidget {
                         SizedBox(
                           width: 64,
                           child: Text(
-                            'Hour ${tx.hour}',
+                            'Jam ke ${tx.hour}',
                             style: AppTheme.monoSmall.copyWith(
                               color: AppColors.onSurfaceVariant,
                             ),
